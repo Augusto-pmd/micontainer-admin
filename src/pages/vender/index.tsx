@@ -2,6 +2,11 @@ import { useEffect, useState } from "react";
 import { createManualSale, createOneTimeSale, createPlanSale } from "../../services/sales.services";
 import { getFreeRoomsByM2, type FreeRoom } from "../../services/reservation.admin.services";
 import { getAllStorageRoomsServices } from "../../services/storageRoom.services";
+import { getLeads, type Lead } from "../../services/leads.services";
+import { getCustomerByIdServices } from "../../services/customer.services";
+
+// Búsqueda sin tildes ni mayúsculas ("Pérez" = "perez").
+const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
 
 export default function Vender() {
   const [form, setForm] = useState({
@@ -31,6 +36,47 @@ export default function Vender() {
       } catch { /* si falla, el select queda vacío pero editable */ }
     })();
   }, []);
+  // CLIENTE EXISTENTE (01/12/2026): para revender a un cliente sin recargar sus datos.
+  // Fuente: GET /leads — trae a TODOS los clientes (deduplicados por persona). No se usa
+  // GET /customer?search= porque ordena por createdAt y deja afuera a los ~99 clientes
+  // históricos que no tienen ese campo.
+  const [clientes, setClientes] = useState<Lead[]>([]);
+  const [clientesError, setClientesError] = useState(false);
+  const [q, setQ] = useState("");
+  const [elegido, setElegido] = useState<Lead | null>(null);
+  useEffect(() => {
+    getLeads()
+      .then((r) => setClientes(r.clientes || []))
+      .catch(() => setClientesError(true));
+  }, []);
+  const coincidencias = (() => {
+    const t = norm(q);
+    if (t.length < 2) return [];
+    const tDig = t.replace(/\D/g, "");
+    return clientes.filter((c) =>
+      norm(c.name).includes(t) ||
+      norm(c.email).includes(t) ||
+      (tDig.length >= 4 && c.phone.replace(/\D/g, "").includes(tDig)) ||
+      (c.bauleras || []).some((b) => norm(b).includes(t))
+    ).slice(0, 8);
+  })();
+  const elegirCliente = async (c: Lead) => {
+    setElegido(c);
+    setQ("");
+    setForm((f) => ({ ...f, name: c.name, email: c.email, phone: c.phone, dni: "" }));
+    // El DNI no viene en /leads: se completa desde la ficha del cliente.
+    try {
+      const full: any = await getCustomerByIdServices(c.id);
+      const dni = String(full?.dni || full?.cuit || "");
+      const phone = String(full?.phone || "");
+      setForm((f) => ({ ...f, dni: f.dni || dni, phone: f.phone || phone }));
+    } catch { /* si falla, el DNI queda para cargar a mano */ }
+  };
+  const limpiarCliente = () => {
+    setElegido(null);
+    setForm((f) => ({ ...f, name: "", email: "", phone: "", dni: "" }));
+  };
+
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<{
@@ -134,11 +180,42 @@ export default function Vender() {
   return (
     <div className="max-w-xl mx-auto">
       <h1 className="text-2xl font-bold text-gray-900 mb-1">Vender</h1>
-      <p className="text-sm text-gray-500 mb-6">Carga el cliente y la baulera, genera el link de pago y enviaselo.</p>
+      <p className="text-sm text-gray-500 mb-6">Buscá un cliente existente o cargá uno nuevo, elegí la baulera, generá el link de pago y enviáselo.</p>
 
       <div className="space-y-5">
         <section className="bg-white rounded-xl border border-gray-200 p-4">
           <h2 className="font-semibold text-gray-800 mb-3">Cliente</h2>
+          {elegido ? (
+            <div className="flex items-center justify-between gap-2 bg-green-50 border border-green-200 rounded-lg px-3 py-2 mb-3 text-sm">
+              <span className="text-green-900">
+                <b>Cliente existente:</b> {elegido.name || elegido.email}
+                {(elegido.bauleras || []).length > 0 && <span className="text-green-700"> · ya tiene {elegido.bauleras!.join(", ")}</span>}
+              </span>
+              <button type="button" onClick={limpiarCliente} className="text-green-800 underline whitespace-nowrap">Cambiar</button>
+            </div>
+          ) : (
+            <div className="relative mb-3">
+              <label className={label}>Buscar cliente existente</label>
+              <input className={input} value={q} onChange={(e) => setQ(e.target.value)}
+                placeholder={clientesError ? "No se pudo cargar la lista: cargá los datos a mano" : "Nombre, email, teléfono o baulera…"}
+                disabled={clientesError} />
+              {coincidencias.length > 0 && (
+                <ul className="absolute z-10 left-0 right-0 mt-1 bg-white border border-gray-200 rounded-lg shadow-lg max-h-72 overflow-auto">
+                  {coincidencias.map((c) => (
+                    <li key={c.id}>
+                      <button type="button" onClick={() => elegirCliente(c)} className="w-full text-left px-3 py-2 hover:bg-green-50">
+                        <div className="text-sm font-medium text-gray-900">{c.name || "(sin nombre)"}</div>
+                        <div className="text-xs text-gray-500">{[c.email, c.phone, (c.bauleras || []).join(", ")].filter(Boolean).join(" · ")}</div>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {norm(q).length >= 2 && coincidencias.length === 0 && (
+                <p className="text-xs text-gray-500 mt-1">No hay coincidencias: es un cliente nuevo, cargá los datos abajo.</p>
+              )}
+            </div>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div><label className={label}>Nombre</label><input className={input} value={form.name} onChange={(e) => set("name", e.target.value)} /></div>
             <div><label className={label}>Email *</label><input className={input} type="email" value={form.email} onChange={(e) => set("email", e.target.value)} /></div>
