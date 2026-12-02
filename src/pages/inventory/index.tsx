@@ -6,6 +6,7 @@ import { updateCustomerServices } from '../../services/customer.services';
 import { getCobrosRechazadosServices, type CobroRechazado, type DeudaPendiente, type DeudaPagada, type GapPendiente } from '../../services/pricing.services';
 import { generarDeuda, anularDeuda, getAdminReservationById, getAdminReservations, liberarBaulera, type AdminReservationFull } from '../../services/reservation.admin.services';
 import TransferenciasBaulera from '@/components/TransferenciasBaulera';
+import DeudaCompleta from '@/components/DeudaCompleta';
 import PlanoPiso3, { estaEnPlanoPiso3, type EstadoCobro } from './PlanoPiso3';
 import { getMissingTransfers, mesLargo, type MissingTransfer } from '@/services/transfers.services';
 import type { StorageRoom, StorageRoomStatus } from '../../types/storageRoom';
@@ -379,6 +380,19 @@ export default function Inventory() {
         </div>
       )}
 
+      {(() => {
+        const bajas = branchFiltered.filter(r => r.status === 'occupied' && (r as unknown as { bajaProgramada?: string }).bajaProgramada)
+          .map(r => ({ code: r.space, hasta: String((r as unknown as { bajaProgramada?: string }).bajaProgramada) }))
+          .sort((a, b) => a.hasta.localeCompare(b.hasta));
+        if (!bajas.length) return null;
+        return (
+          <div className="mb-4 border border-amber-300 bg-amber-50 rounded-xl px-4 py-3 text-sm text-amber-900">
+            <b>{bajas.length} {bajas.length === 1 ? 'baulera con baja en curso' : 'bauleras con baja en curso'}</b>: siguen ocupadas hasta su fecha y al día siguiente se liberan solas.
+            <span className="block mt-0.5 text-amber-800">{bajas.map(b => `${b.code} (hasta el ${b.hasta.split('-').reverse().join('/')})`).join(' · ')}</span>
+          </div>
+        );
+      })()}
+
       {faltaTransf && faltaTransf.data.length > 0 && (
         <div className="mb-4 border border-sky-300 bg-sky-50 rounded-xl px-4 py-3 text-sm text-sky-900">
           <b>{faltaTransf.data.length} {faltaTransf.data.length === 1 ? 'baulera paga' : 'bauleras pagan'} por transferencia y no {faltaTransf.data.length === 1 ? 'tiene' : 'tienen'} cargado {mesLargo(faltaTransf.month)}</b>
@@ -536,7 +550,7 @@ function UnitCell({ room, rechazo, recobro, gapPend, onClick }: { room: StorageR
       ? `${room.space} · PAGO RECHAZADO (intento ${intento || '?'}${rechazo.vencido ? ', plazo VENCIDO' : rechazo.diasRestantes != null ? `, quedan ${rechazo.diasRestantes} días` : ''}) — tocá para ver`
       : estado === 'gap'
         ? `${room.space} · PROPORCIONAL SIN COBRAR ($${Number(gapPend!.gapAmount).toLocaleString('es-AR')} por ${gapPend!.gapDays} días — de la venta con mes gratis) — tocá para generar el link`
-        : `${room.space} · ${cfg.label}${room.areaM2 ? ' · ' + room.areaM2 + ' m²' : ''} — tocá para ver detalle`;
+        : `${room.space} · ${cfg.label}${room.areaM2 ? ' · ' + room.areaM2 + ' m²' : ''}${(room as unknown as { bajaProgramada?: string }).bajaProgramada ? ' · BAJA: la conserva hasta el ' + String((room as unknown as { bajaProgramada?: string }).bajaProgramada).split('-').reverse().join('/') : ''} — tocá para ver detalle`;
   const inkCls = estado === 'recobro' ? 'text-violet-800' : estado === 'rojo' ? 'text-red-900' : estado === 'naranja' ? 'text-orange-800' : estado === 'gap' ? 'text-sky-800' : cfg.cellText;
   return (
     <button
@@ -942,7 +956,15 @@ function RoomDetailModal({ detail, loading, onClose, onChanged, onRebilled, busc
                 )}
               </div>
 
+              {/* BAJA CON FECHA: el cliente ya se dio de baja pero conserva la baulera hasta el fin del período */}
+              {occupied && room.bajaProgramada && (
+                <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5">
+                  <p className="text-sm font-bold text-amber-900">Baja registrada: la conserva hasta el {String(room.bajaProgramada).split('-').reverse().join('/')}</p>
+                  <p className="text-xs text-amber-800 mt-0.5">Al día siguiente se libera sola y vuelve a ofrecerse. Si el cliente ya la vació, podés liberarla ahora con «Liberar baulera».</p>
+                </div>
+              )}
               {occupied && <TransferenciasBaulera roomId={String(room.id)} precio={Number(room.price) || 0} onCambio={onTransferencia} />}
+              {occupied && <DeudaCompleta roomId={String(room.id)} baulera={String(room.space || room.name || '')} cliente={tenantName || undefined} telefono={tenant?.phone} emailFicha={tenant?.email || room.tenantEmail} reservationId={resv?.id} onGenerada={onRebilled} />}
 
               {/* ✓ PAGÓ DEUDA — el registro VISIBLE de los pagos únicos cobrados (Lucas 15/07: pagó
                   Débora el mes adeudado y no quedaba rastro en ningún lado). */}

@@ -60,6 +60,7 @@ export function filasOcupadas(d: DatosRespaldo): Fila[] {
     const st = sinTransf.get(clave(codigo(room)));
     if (st) obs.push(`Falta la transferencia del mes${st.ultimoMes ? ` (última: ${st.ultimoMes})` : ''}`);
     if (res?.mpSubscriptionStatus === 'paused') obs.push('Débito de Mercado Pago PAUSADO');
+    if (x['bajaProgramada']) obs.push(`BAJA: desocupa el ${fecha(x['bajaProgramada'])}`);
     return {
       baulera: codigo(room), piso: PISO(room.floor), m2: String(room.areaM2 ?? ''),
       cliente: dato(t['fullName']) || dato(x['currentTenant']) || dato(res?.customerName),
@@ -67,7 +68,7 @@ export function filasOcupadas(d: DatosRespaldo): Fila[] {
       tel: dato(t['phone']) || dato(res?.customerPhone),
       email: dato(t['email']) || dato(res?.customerEmail) || dato(x['tenantEmail']),
       desde: fecha(desdeIso),
-      hasta: conFin ? fecha(sumarMeses(desdeIso, Number(res?.duration) || 0)) : res ? 'Mensual, sin fin' : '',
+      hasta: x['bajaProgramada'] ? fecha(x['bajaProgramada']) : conFin ? fecha(sumarMeses(desdeIso, Number(res?.duration) || 0)) : res ? 'Mensual, sin fin' : '',
       precio: plata(room.price ?? res?.monthly),
       paga: modo === 'transfer' || (!res && x['paymentMethod'] === 'transferencia') ? 'Transferencia'
         : modo === 'onetime' ? `Pago único (${res?.duration} meses)`

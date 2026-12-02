@@ -61,7 +61,7 @@ export default function PlanoPiso3({ rooms, visibles, estadoDe, onClick }: {
           const apagada = !visibles.has(room.id);
           const alto = Math.abs(Number(c.pts.split(' ')[2].split(',')[1]) - Number(c.pts.split(' ')[1].split(',')[1]));
           const dosLineas = alto >= 14;
-          const titulo = `${room.space} · ${estado ? AVISO[estado] : ROTULO[room.status] || room.status}${room.areaM2 ? ` · ${room.areaM2} m²` : ''}${c.dup ? ' · OJO: el plano repite este número' : ''} — tocá para ver detalle`;
+          const titulo = `${room.space} · ${estado ? AVISO[estado] : ROTULO[room.status] || room.status}${room.areaM2 ? ` · ${room.areaM2} m²` : ''}${(room as unknown as { bajaProgramada?: string }).bajaProgramada ? ` · BAJA: la conserva hasta el ${String((room as unknown as { bajaProgramada?: string }).bajaProgramada).split('-').reverse().join('/')}` : ''}${c.dup ? ' · OJO: el plano repite este número' : ''} — tocá para ver detalle`;
           return (
             <g key={i} role="button" tabIndex={0} aria-label={titulo} style={{ cursor: 'pointer', opacity: apagada ? 0.25 : 1 }}
               className={estado ? 'titila' : undefined}

@@ -81,7 +81,8 @@ export const deleteAdminReservation = async (id: string) => {
 // marca la reserva cancelada y libera la baulera. Para pago único solo marca + libera.
 export const cancelAdminReservation = async (id: string) => {
   const res = await api.post(`/admin/reservations/${id}/cancel`);
-  return res.data as { message: string; mpCancelled: boolean; roomFreed: boolean };
+  // ocupaHasta (02/12/2026): si el cliente estaba activo, conserva la baulera hasta esa fecha y después se libera sola.
+  return res.data as { message: string; mpCancelled: boolean; roomFreed: boolean; ocupaHasta?: string | null };
 };
 
 // REENVIAR LINK DE COBRO (pago rechazado): AHORA es generarDeuda -> POST /deuda = PAGO ÚNICO por el
@@ -110,6 +111,8 @@ export const generarDeuda = async (p: {
   periodo?: string; desde?: string; hasta?: string; email: string; cliente?: string; reservationId?: string;
   // forzar: saltea el aviso 409 "MP ya cobró este mes" (13/08) — solo tras confirmarlo el operador.
   forzar?: boolean;
+  // DEUDA COMPLETA (02/12/2026): todos los meses que cubre el link, y el link viejo que reemplaza.
+  periodos?: string[]; reemplazarDeudaId?: string;
 }) => {
   const res = await api.post(`/admin/reservations/deuda`, p);
   return res.data as { debtId: string; initPoint: string; tipo: string; monto: number; periodo: string; email: string };
@@ -179,5 +182,17 @@ export const getFreeRoomsByM2 = async (m2: number): Promise<FreeRoom[]> => {
 // Reasignar (o asignar) baulera a una reserva. storageRoomId opcional = elegir puntual; sin el = automatica.
 export const reassignReservationRoom = async (id: string, storageRoomId?: string) => {
   const res = await api.post(`/admin/reservations/${id}/assign-room`, storageRoomId ? { storageRoomId } : {});
+  return res.data;
+};
+
+// DEUDA COMPLETA de una baulera: todos los meses sin pagar, cada uno al precio de ese mes. Solo lee.
+export interface MesDeuda { periodo: string; monto: number | null; origen: 'mercado_pago' | 'tarifa' | 'ficha' | 'sin_precio'; nota: string; sugerido: boolean }
+export interface DeudaCompletaRes {
+  baulera: string; m2: number; email: string | null; debito: string | null;
+  linkPendiente: { id: string; monto: number; sentAt: string; periodos: string[] } | null;
+  estado: 'ok' | 'sin_datos'; meses: MesDeuda[]; total: number; avisos: string[]; ultimoPago: string | null;
+}
+export const getDeudaCompleta = async (roomId: string | number): Promise<DeudaCompletaRes> => {
+  const res = await api.get(`/admin/reservations/deuda-completa/${encodeURIComponent(String(roomId))}`, { skipErrorAlert: true } as object);
   return res.data;
 };

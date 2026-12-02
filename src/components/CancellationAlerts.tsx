@@ -59,6 +59,7 @@ export default function CancellationAlerts() {
               <p className="text-xs text-gray-500 mt-0.5">
                 Baulera {c.bauleraCodigo || c.storageRoomId || `${c.m2}m²`} · dada de baja por {c.cancelledBy} · {fmt(c.cancelledAt)}
               </p>
+              {c.ocupaHasta && <p className="text-xs font-semibold text-amber-800">Conserva la baulera hasta el {c.ocupaHasta.split('-').reverse().join('/')}; al día siguiente se libera sola.</p>}
               {c.customerPhone && <p className="text-xs text-gray-500">Tel: {c.customerPhone}</p>}
 
               {openId === c.id ? (

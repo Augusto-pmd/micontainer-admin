@@ -12,6 +12,7 @@ export interface Cancellation {
   bajaGestionada: boolean;
   bajaDecision: string | null;
   cancelledAt: string | null;
+  ocupaHasta?: string | null;
 }
 
 export const getCancellations = async (pending = true): Promise<{ data: Cancellation[]; total: number }> => {
