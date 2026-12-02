@@ -8,6 +8,12 @@ import { getCustomerByIdServices } from "../../services/customer.services";
 // Búsqueda sin tildes ni mayúsculas ("Pérez" = "perez").
 const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
 
+// Hay fichas históricas con "-" o un teléfono en el campo email: eso no es un email.
+const esEmail = (s: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s.trim());
+
+// Lo mismo con el teléfono: menos de 6 dígitos ("-") se toma como vacío.
+const telOk = (s: string) => (s.replace(/\D/g, "").length >= 6 ? s.trim() : "");
+
 export default function Vender() {
   const [form, setForm] = useState({
     name: "", email: "", phone: "", dni: "",
@@ -63,12 +69,12 @@ export default function Vender() {
   const elegirCliente = async (c: Lead) => {
     setElegido(c);
     setQ("");
-    setForm((f) => ({ ...f, name: c.name, email: c.email, phone: c.phone, dni: "" }));
+    setForm((f) => ({ ...f, name: c.name, email: esEmail(c.email) ? c.email.trim() : "", phone: telOk(c.phone), dni: "" }));
     // El DNI no viene en /leads: se completa desde la ficha del cliente.
     try {
       const full: any = await getCustomerByIdServices(c.id);
       const dni = String(full?.dni || full?.cuit || "");
-      const phone = String(full?.phone || "");
+      const phone = telOk(String(full?.phone || ""));
       setForm((f) => ({ ...f, dni: f.dni || dni, phone: f.phone || phone }));
     } catch { /* si falla, el DNI queda para cargar a mano */ }
   };
@@ -108,6 +114,7 @@ export default function Vender() {
     setError("");
     setResult(null);
     if (!form.email) { setError("Carga el email del cliente"); return; }
+    if (!esEmail(form.email)) { setError("El email del cliente no es válido: revisalo"); return; }
     if (!form.m2) { setError("Carga la medida (m2)"); return; }
     if (form.paymentMode === "onetime" && !(Number(form.durationMonths) >= 1)) { setError("Carga la cantidad de meses para el pago único"); return; }
     setSubmitting(true);
@@ -215,6 +222,9 @@ export default function Vender() {
                 <p className="text-xs text-gray-500 mt-1">No hay coincidencias: es un cliente nuevo, cargá los datos abajo.</p>
               )}
             </div>
+          )}
+          {elegido && !esEmail(elegido.email) && (
+            <p className="text-xs text-amber-700 mb-3">La ficha de este cliente no tiene un email válido: cargalo abajo para poder venderle.</p>
           )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div><label className={label}>Nombre</label><input className={input} value={form.name} onChange={(e) => set("name", e.target.value)} /></div>
