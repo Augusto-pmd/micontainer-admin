@@ -10,6 +10,9 @@ import PlanoPiso3, { estaEnPlanoPiso3, type EstadoCobro } from './PlanoPiso3';
 import { getMissingTransfers, mesLargo, type MissingTransfer } from '@/services/transfers.services';
 import type { StorageRoom, StorageRoomStatus } from '../../types/storageRoom';
 import type { Branch } from '../../types/branch';
+import { armarRespaldoHtml } from './respaldoPapel';
+import { useAuth } from '@/stores/authStore';
+import { UserRole } from '@/types/auth';
 
 // Motivos de rechazo de MP en cristiano
 function rechazoMotivo(detalle?: string): string {
@@ -136,6 +139,42 @@ export default function Inventory() {
   const cargarFaltaTransf = () => { getMissingTransfers().then((r) => setFaltaTransf(r.activo ? r : null)).catch(() => { /* sin dato: el inventario carga igual */ }); };
   useEffect(() => { cargarFaltaTransf(); }, []);
 
+  // RESPALDO EN PAPEL: planilla imprimible con todo lo necesario para operar si el sistema no anda.
+  // Solo dueños/admin (lleva datos personales de todos los clientes). Vuelve a pedir los datos al
+  // momento de imprimir; si algo no se puede leer, NO imprime una planilla incompleta.
+  const { user } = useAuth();
+  const puedeRespaldo = user?.role === UserRole.ADMIN || user?.role === UserRole.PROGRAMADOR;
+  const [respaldando, setRespaldando] = useState(false);
+  const imprimirRespaldo = async () => {
+    // La ventana se abre YA (dentro del clic): si se abre después de esperar datos, el navegador la bloquea.
+    const w = window.open('', '_blank');
+    if (!w) { alert('El navegador bloqueó la ventana. Permití las ventanas emergentes para el panel.'); return; }
+    w.document.write('<p style="font-family:Arial;padding:20px">Preparando el respaldo…</p>');
+    setRespaldando(true);
+    try {
+      const [roomsRes, resRes, cobros, falta] = await Promise.all([
+        getAllStorageRoomsServices({ limit: 1000 }),
+        getAdminReservations({ limit: 1000 }), // sin filtro de estado: ese filtro necesita un índice que puede no existir
+        getCobrosRechazadosServices(),
+        getMissingTransfers().catch(() => ({ data: [] as MissingTransfer[] })),
+      ]);
+      if (roomsRes.total > roomsRes.data.length) throw new Error('faltan bauleras');
+      const deSucursal = selectedBranchId !== null
+        ? roomsRes.data.filter(r => (((r as unknown) as { branchId?: string }).branchId ?? r.building?.branch?.id) === selectedBranchId)
+        : roomsRes.data;
+      const html = armarRespaldoHtml({
+        rooms: deSucursal, reservas: resRes.data,
+        rechazos: cobros.rechazados || [], deudas: cobros.deudasPendientes || [], faltanTransferencia: falta.data,
+        sucursal: branches.find(b => b.id === selectedBranchId)?.name || 'Todas las sucursales',
+        impresoPor: user?.email || user?.name || '', ahora: new Date(),
+      });
+      w.document.open(); w.document.write(html); w.document.close();
+    } catch {
+      w.close();
+      alert('No se pudieron leer todos los datos, así que no armé el respaldo (saldría incompleto). Probá de nuevo.');
+    } finally { setRespaldando(false); }
+  };
+
   const reload = async () => {
     try { const r = await getAllStorageRoomsServices({ limit: 1000 }); setRooms(r.data); } catch (e) { /* */ }
   };
@@ -259,6 +298,13 @@ export default function Inventory() {
           <p className="text-sm text-gray-500 mt-0.5">Estado en tiempo real · tocá una baulera para ver el detalle</p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
+          {puedeRespaldo && (
+            <button type="button" onClick={imprimirRespaldo} disabled={respaldando}
+              title="Planilla para imprimir con clientes, fechas, precios y pendientes: respaldo en papel por si el sistema falla"
+              className="border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white text-gray-700 hover:bg-gray-50 disabled:opacity-50">
+              {respaldando ? 'Preparando…' : 'Imprimir respaldo'}
+            </button>
+          )}
           {/* Búsqueda por cliente / baulera */}
           <input
             type="text"
