@@ -7,6 +7,7 @@ import { getCobrosRechazadosServices, type CobroRechazado, type DeudaPendiente, 
 import { generarDeuda, anularDeuda, getAdminReservationById, getAdminReservations, liberarBaulera, type AdminReservationFull } from '../../services/reservation.admin.services';
 import TransferenciasBaulera from '@/components/TransferenciasBaulera';
 import DeudaCompleta from '@/components/DeudaCompleta';
+import SuscripcionBaulera, { MarcarPagoPendiente } from '@/components/PagoPendienteBaulera';
 import PlanoPiso3, { estaEnPlanoPiso3, type EstadoCobro } from './PlanoPiso3';
 import { getMissingTransfers, mesLargo, type MissingTransfer } from '@/services/transfers.services';
 import type { StorageRoom, StorageRoomStatus } from '../../types/storageRoom';
@@ -31,6 +32,12 @@ const STATUS_CONFIG: Record<StorageRoomStatus, { label: string; cellBg: string; 
   reserved:  { label: 'Reservada', cellBg: 'bg-yellow-100 border-yellow-400 hover:bg-yellow-200', cellText: 'text-yellow-800', dot: 'bg-yellow-400', statBg: 'bg-yellow-50 border-yellow-200 text-yellow-700' },
   blocked:   { label: 'Bloqueada', cellBg: 'bg-gray-100 border-gray-400 hover:bg-gray-200',  cellText: 'text-gray-600',  dot: 'bg-gray-400',  statBg: 'bg-gray-50 border-gray-200 text-gray-600' },
 };
+
+// OCUPADA · PAGO PENDIENTE (02/12/2026): hay alguien adentro sin un pago vigente. Va en ámbar fuerte
+// para no confundirla ni con una ocupada al día (rojo) ni con una reserva real (amarillo claro).
+const PENDIENTE_CFG = { label: 'Ocupada · pago pendiente', cellBg: 'bg-amber-300 border-amber-700 hover:bg-amber-400', cellText: 'text-amber-950', dot: 'bg-amber-600', statBg: 'bg-amber-100 border-amber-500 text-amber-900' };
+const pagoPend = (r: unknown): boolean => (r as { status?: string }).status === 'occupied' && !!(r as { pagoPendiente?: boolean }).pagoPendiente;
+const cfgDe = (r: { status?: string }) => (pagoPend(r) ? PENDIENTE_CFG : (STATUS_CONFIG[r.status as StorageRoomStatus] ?? STATUS_CONFIG.available));
 
 // Estado del contrato -> al día / debe (lo que rige la credencial de acceso)
 function contractBadge(status?: string): { label: string; cls: string } {
@@ -387,8 +394,19 @@ export default function Inventory() {
         if (!bajas.length) return null;
         return (
           <div className="mb-4 border border-amber-300 bg-amber-50 rounded-xl px-4 py-3 text-sm text-amber-900">
-            <b>{bajas.length} {bajas.length === 1 ? 'baulera con baja en curso' : 'bauleras con baja en curso'}</b>: siguen ocupadas hasta su fecha y al día siguiente se liberan solas.
+            <b>{bajas.length} {bajas.length === 1 ? 'baulera con baja en curso' : 'bauleras con baja en curso'}</b>: siguen ocupadas hasta su fecha; al día siguiente pasan a «pago pendiente» (no se liberan solas).
             <span className="block mt-0.5 text-amber-800">{bajas.map(b => `${b.code} (hasta el ${b.hasta.split('-').reverse().join('/')})`).join(' · ')}</span>
+          </div>
+        );
+      })()}
+
+      {(() => {
+        const pend = branchFiltered.filter(pagoPend);
+        if (!pend.length) return null;
+        return (
+          <div className="mb-4 border border-amber-500 bg-amber-100 rounded-xl px-4 py-3 text-sm text-amber-900">
+            <b>{pend.length} {pend.length === 1 ? 'baulera ocupada con pago pendiente' : 'bauleras ocupadas con pago pendiente'}</b>: hay alguien adentro sin un pago vigente. No se ofrecen ni se pueden vender. Abrí la ficha para mandar el link de suscripción, o liberala cuando el cliente haya retirado sus cosas.
+            <span className="block mt-0.5 text-amber-800">{pend.map(r => `${r.space} (${(r as unknown as { currentTenant?: string }).currentTenant || 'sin nombre'})`).join(' · ')}</span>
           </div>
         );
       })()}
@@ -430,6 +448,12 @@ export default function Inventory() {
               Rechazado (intento 3-4 · por vencerse)
             </div>
           </>
+        )}
+        {branchFiltered.some(pagoPend) && (
+          <div className="flex items-center gap-1.5 text-sm text-gray-600">
+            <div className={`w-3 h-3 rounded-sm ${PENDIENTE_CFG.dot}`} />
+            Ocupada · pago pendiente
+          </div>
         )}
         {recobros.size > 0 && (
           <div className="flex items-center gap-1.5 text-sm text-gray-600">
@@ -531,7 +555,7 @@ function StatCard({ label, value, cls }: { label: string; value: number; cls: st
 }
 
 function UnitCell({ room, rechazo, recobro, gapPend, onClick }: { room: StorageRoom; rechazo?: CobroRechazado; recobro?: DeudaPendiente; gapPend?: GapPendiente; onClick: () => void }) {
-  const cfg = STATUS_CONFIG[room.status] ?? STATUS_CONFIG.available;
+  const cfg = cfgDe(room);
   const diasRecobro = recobro ? Math.floor((Date.now() - Date.parse(recobro.sentAt)) / 86400000) : 0;
   // Prioridad: si YA hay un pago único enviado (recobro/deuda pendiente) → VIOLETA (falta que pague).
   // Si no, rechazado → naranja intento 1-2 / rojo intento 3-4 (SPEC §7: por N° de intento, no por plazo).
@@ -565,6 +589,8 @@ function UnitCell({ room, rechazo, recobro, gapPend, onClick }: { room: StorageR
         <span className={`text-[9px] leading-tight font-bold ${rojo ? 'text-red-800' : 'text-orange-700'}`}>$ !</span>
       ) : estado === 'gap' ? (
         <span className="text-[9px] leading-tight font-bold text-sky-700">$ ◔</span>
+      ) : pagoPend(room) ? (
+        <span className="text-[9px] leading-tight font-bold text-amber-950">$ pend.</span>
       ) : room.areaM2 ? (
         <span className={`text-[9px] leading-tight ${cfg.cellText} opacity-60`}>{room.areaM2}m²</span>
       ) : null}
@@ -585,7 +611,7 @@ function RoomDetailModal({ detail, loading, onClose, onChanged, onRebilled, busc
   const room = detail.room || {};
   const tenant = detail.tenant || room.tenant || null;
   const order = detail.order || null;
-  const cfg = STATUS_CONFIG[(room.status as StorageRoomStatus)] ?? STATUS_CONFIG.available;
+  const cfg = cfgDe(room);
   const occupied = room.status === 'occupied';
   const start = order?.entryDate || order?.startDate || room.assignedAt;
   const months = monthsSince(start);
@@ -811,7 +837,7 @@ function RoomDetailModal({ detail, loading, onClose, onChanged, onRebilled, busc
   const [anularMsg, setAnularMsg] = useState('');
   const liberar = async () => {
     const cod = room.space || room.name;
-    if (!window.confirm(`¿LIBERAR la baulera ${cod}?\n\n• Queda DISPONIBLE para revender\n• CORTA el cobro de ${cod} en Mercado Pago\n• MATA el link de pago de ${cod} (nadie más se puede suscribir con él)\n• Si tiene reserva, queda cancelada\n\nEs SOLO esta baulera — si el cliente tiene otras, NO se tocan.`)) return;
+    if (!window.confirm(`¿LIBERAR la baulera ${cod}?\n\nHacelo solo si el cliente YA RETIRÓ sus cosas: la baulera vuelve a ofrecerse en la web.\n\n• Queda DISPONIBLE para revender\n• CORTA el cobro de ${cod} en Mercado Pago\n• MATA el link de pago de ${cod} (nadie más se puede suscribir con él)\n• Si tiene reserva, queda cancelada\n\nEs SOLO esta baulera — si el cliente tiene otras, NO se tocan.`)) return;
     setLiberando(true); setLiberarMsg('');
     try {
       const out = await liberarBaulera(room.id);
@@ -960,9 +986,10 @@ function RoomDetailModal({ detail, loading, onClose, onChanged, onRebilled, busc
               {occupied && room.bajaProgramada && (
                 <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5">
                   <p className="text-sm font-bold text-amber-900">Baja registrada: la conserva hasta el {String(room.bajaProgramada).split('-').reverse().join('/')}</p>
-                  <p className="text-xs text-amber-800 mt-0.5">Al día siguiente se libera sola y vuelve a ofrecerse. Si el cliente ya la vació, podés liberarla ahora con «Liberar baulera».</p>
+                  <p className="text-xs text-amber-800 mt-0.5">Al día siguiente pasa a «pago pendiente»: no se libera sola. Si el cliente ya la vació, liberala con «Liberar baulera»; si se queda, mandale el link de suscripción.</p>
                 </div>
               )}
+              {occupied && <SuscripcionBaulera room={room} cliente={tenantName || undefined} telefono={tenant?.phone} onCambio={onTransferencia} onResuelta={onChanged} />}
               {occupied && <TransferenciasBaulera roomId={String(room.id)} precio={Number(room.price) || 0} onCambio={onTransferencia} />}
               {occupied && <DeudaCompleta roomId={String(room.id)} baulera={String(room.space || room.name || '')} cliente={tenantName || undefined} telefono={tenant?.phone} emailFicha={tenant?.email || room.tenantEmail} reservationId={resv?.id} onGenerada={onRebilled} />}
 
@@ -1308,6 +1335,7 @@ function RoomDetailModal({ detail, loading, onClose, onChanged, onRebilled, busc
                   )}
                 </div>
               )}
+              {(room.status === 'available' || room.status === 'blocked') && <MarcarPagoPendiente roomId={String(room.id)} baulera={String(room.space || room.name || '')} onCambio={onChanged} />}
             </>
           )}
         </div>

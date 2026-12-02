@@ -83,7 +83,7 @@ export const deleteAdminReservation = async (id: string) => {
 // marca la reserva cancelada y libera la baulera. Para pago único solo marca + libera.
 export const cancelAdminReservation = async (id: string) => {
   const res = await api.post(`/admin/reservations/${id}/cancel`);
-  // ocupaHasta (02/12/2026): si el cliente estaba activo, conserva la baulera hasta esa fecha y después se libera sola.
+  // ocupaHasta (02/12/2026): si el cliente estaba activo, conserva la baulera hasta esa fecha y después pasa a pago pendiente (no se libera sola).
   return res.data as { message: string; mpCancelled: boolean; roomFreed: boolean; ocupaHasta?: string | null };
 };
 

@@ -11,6 +11,7 @@ const COLOR: Record<string, { fill: string; stroke: string; ink: string }> = {
   occupied:  { fill: '#fee2e2', stroke: '#f87171', ink: '#991b1b' },
   reserved:  { fill: '#fef9c3', stroke: '#facc15', ink: '#854d0e' },
   blocked:   { fill: '#f3f4f6', stroke: '#9ca3af', ink: '#4b5563' },
+  pendiente: { fill: '#fcd34d', stroke: '#b45309', ink: '#451a03' }, // ocupada con pago pendiente
   recobro:   { fill: '#ede9fe', stroke: '#8b5cf6', ink: '#5b21b6' },
   rojo:      { fill: '#fecaca', stroke: '#dc2626', ink: '#7f1d1d' },
   naranja:   { fill: '#ffedd5', stroke: '#f97316', ink: '#9a3412' },
@@ -57,11 +58,12 @@ export default function PlanoPiso3({ rooms, visibles, estadoDe, onClick }: {
             );
           }
           const estado = estadoDe(room);
-          const col = COLOR[estado || room.status] || COLOR.available;
+          const pendiente = room.status === 'occupied' && !!(room as unknown as { pagoPendiente?: boolean }).pagoPendiente;
+          const col = COLOR[estado || (pendiente ? 'pendiente' : room.status)] || COLOR.available;
           const apagada = !visibles.has(room.id);
           const alto = Math.abs(Number(c.pts.split(' ')[2].split(',')[1]) - Number(c.pts.split(' ')[1].split(',')[1]));
           const dosLineas = alto >= 14;
-          const titulo = `${room.space} · ${estado ? AVISO[estado] : ROTULO[room.status] || room.status}${room.areaM2 ? ` · ${room.areaM2} m²` : ''}${(room as unknown as { bajaProgramada?: string }).bajaProgramada ? ` · BAJA: la conserva hasta el ${String((room as unknown as { bajaProgramada?: string }).bajaProgramada).split('-').reverse().join('/')}` : ''}${c.dup ? ' · OJO: el plano repite este número' : ''} — tocá para ver detalle`;
+          const titulo = `${room.space} · ${estado ? AVISO[estado] : pendiente ? 'Ocupada · PAGO PENDIENTE' : ROTULO[room.status] || room.status}${room.areaM2 ? ` · ${room.areaM2} m²` : ''}${(room as unknown as { bajaProgramada?: string }).bajaProgramada ? ` · BAJA: la conserva hasta el ${String((room as unknown as { bajaProgramada?: string }).bajaProgramada).split('-').reverse().join('/')}` : ''}${c.dup ? ' · OJO: el plano repite este número' : ''} — tocá para ver detalle`;
           return (
             <g key={i} role="button" tabIndex={0} aria-label={titulo} style={{ cursor: 'pointer', opacity: apagada ? 0.25 : 1 }}
               className={estado ? 'titila' : undefined}
@@ -72,7 +74,7 @@ export default function PlanoPiso3({ rooms, visibles, estadoDe, onClick }: {
               <text x={c.cx} y={c.cy + (dosLineas ? -0.4 : 1.2)} textAnchor="middle" fontSize={3.4} fontWeight={700} fill={col.ink}>{room.space}</text>
               {dosLineas && (
                 <text x={c.cx} y={c.cy + 3.8} textAnchor="middle" fontSize={2.8} fontWeight={estado ? 700 : 400} fill={col.ink} opacity={estado ? 1 : 0.65}>
-                  {estado ? MARCA[estado] : room.areaM2 ? `${room.areaM2}m²` : ''}
+                  {estado ? MARCA[estado] : pendiente ? '$ pend.' : room.areaM2 ? `${room.areaM2}m²` : ''}
                 </text>
               )}
             </g>
