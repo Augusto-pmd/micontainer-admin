@@ -6,6 +6,7 @@ import { updateCustomerServices } from '../../services/customer.services';
 import { getCobrosRechazadosServices, type CobroRechazado, type DeudaPendiente, type DeudaPagada, type GapPendiente } from '../../services/pricing.services';
 import { generarDeuda, anularDeuda, getAdminReservationById, getAdminReservations, liberarBaulera, type AdminReservationFull } from '../../services/reservation.admin.services';
 import TransferenciasBaulera from '@/components/TransferenciasBaulera';
+import PlanoPiso3, { estaEnPlanoPiso3, type EstadoCobro } from './PlanoPiso3';
 import { getMissingTransfers, mesLargo, type MissingTransfer } from '@/services/transfers.services';
 import type { StorageRoom, StorageRoomStatus } from '../../types/storageRoom';
 import type { Branch } from '../../types/branch';
@@ -407,8 +408,19 @@ export default function Inventory() {
                     <p className="text-xs font-semibold text-gray-400 uppercase tracking-widest mb-3">
                       {floor === 'PB' ? 'Planta Baja' : `Piso ${floor}`} — {floorRooms.length} espacios
                     </p>
+                    {/* PISO 3: se dibuja el plano real. Lo que el sistema tenga en ese piso y el plano
+                        no (no debería pasar) sigue saliendo abajo en la grilla: nada desaparece. */}
+                    {String(floor) === '3' && floorRooms.some(estaEnPlanoPiso3) && (
+                      <div className="mb-3">
+                        <PlanoPiso3
+                          rooms={branchFiltered.filter(r => String(r.floor) === '3' && (r.building?.name ?? 'Sin edificio') === buildingName)}
+                          visibles={new Set(floorRooms.map(r => r.id))}
+                          estadoDe={(r: StorageRoom) => estadoCobro(rechazoDe(r), recobroDe(r), gapPendDe(r))}
+                          onClick={openDetail} />
+                      </div>
+                    )}
                     <div className="flex flex-wrap gap-2">
-                      {floorRooms.map(room => <UnitCell key={room.id} room={room} rechazo={rechazoDe(room)} recobro={recobroDe(room)} gapPend={gapPendDe(room)} onClick={() => openDetail(room)} />)}
+                      {floorRooms.filter(room => !(String(floor) === '3' && estaEnPlanoPiso3(room))).map(room => <UnitCell key={room.id} room={room} rechazo={rechazoDe(room)} recobro={recobroDe(room)} gapPend={gapPendDe(room)} onClick={() => openDetail(room)} />)}
                     </div>
                   </div>
                 ))}
@@ -442,6 +454,13 @@ export default function Inventory() {
   );
 }
 
+// REGLA ÚNICA del aviso de cobro de una baulera (la usan la grilla y el plano del piso 3).
+// Prioridad: pago único enviado (violeta) → rechazado (rojo desde el intento 3, si no naranja) →
+// proporcional del mes gratis sin cobrar (celeste).
+function estadoCobro(rechazo?: CobroRechazado, recobro?: DeudaPendiente, gapPend?: GapPendiente): EstadoCobro {
+  return recobro ? 'recobro' : rechazo ? ((rechazo.reintentos ?? 0) >= 3 ? 'rojo' : 'naranja') : gapPend ? 'gap' : null;
+}
+
 function StatCard({ label, value, cls }: { label: string; value: number; cls: string }) {
   return (
     <div className={`border rounded-lg p-3 ${cls}`}>
@@ -459,7 +478,7 @@ function UnitCell({ room, rechazo, recobro, gapPend, onClick }: { room: StorageR
   // Si no, GAP del mes gratis sin cobrar → CELESTE (proporcional pendiente de generar/cobrar).
   const intento = rechazo?.reintentos ?? 0;
   const rojo = intento >= 3;
-  const estado: 'recobro' | 'rojo' | 'naranja' | 'gap' | null = recobro ? 'recobro' : rechazo ? (rojo ? 'rojo' : 'naranja') : gapPend ? 'gap' : null;
+  const estado = estadoCobro(rechazo, recobro, gapPend);
   const cls = estado === 'recobro' ? 'bg-violet-100 border-violet-500 hover:bg-violet-200 titila'
     : estado === 'rojo' ? 'bg-red-200 border-red-600 hover:bg-red-300 titila'
     : estado === 'naranja' ? 'bg-orange-100 border-orange-500 hover:bg-orange-200 titila'
