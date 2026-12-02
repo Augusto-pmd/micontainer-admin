@@ -187,27 +187,35 @@ ${fila("Contratos", met.facturacion.subsActivas + " suscripciones activas", (met
   useEffect(() => {
     (async () => {
       try {
-        const [allRes, occRes, blkRes] = await Promise.all([
+        const [allRes, occRes, blkRes, avlRes] = await Promise.all([
           getAllStorageRoomsServices({ limit: 1 }),
           // Ocupadas CON data: el KPI Facturación = Σ precio mensual de las bauleras ocupadas.
           // (Antes sumaba o.price de las ÓRDENES — campo que no existe → daba $0 siempre.)
           getAllStorageRoomsServices({ limit: 500, status: "occupied" }),
           getAllStorageRoomsServices({ limit: 1, status: "blocked" }),
+          getAllStorageRoomsServices({ limit: 1, status: "available" }),
         ]);
         const occRows: any[] = (occRes as any).data || [];
         const billing = occRows.length > 0
           ? occRows.reduce((sum: number, r: any) => sum + (Number(r.price) || 0), 0)
           : null;
         const blocked = blkRes.total;
-        setStats({ total: allRes.total, occupied: occRes.total, blocked, available: allRes.total - occRes.total - blocked, billing, loading: false });
+        // Disponibles = las que están LIBRES de verdad (antes era "todo lo que no está ocupado ni
+        // bloqueado", y contaba como libres las reservadas con un link de pago enviado).
+        setStats({ total: allRes.total, occupied: occRes.total, blocked, available: avlRes.total, billing, loading: false });
       } catch {
         setStats(s => ({ ...s, loading: false }));
       }
     })();
   }, []);
 
-  const occupancyPct = stats.total > 0 ? ((stats.occupied / stats.total) * 100).toFixed(1) : "—";
-  const availablePct = stats.total > 0 ? (100 - parseFloat(occupancyPct === "—" ? "0" : occupancyPct)).toFixed(1) : "—";
+  // Los porcentajes se calculan sobre las bauleras HABILITADAS (total − bloqueadas): una baulera
+  // bloqueada (en obra, sin habilitar, uso propio) no se puede vender, así que no es "libre".
+  const habilitadas = stats.total - stats.blocked;
+  const reservadas = Math.max(0, habilitadas - stats.occupied - stats.available);
+  const pct = (n: number) => (habilitadas > 0 ? ((n / habilitadas) * 100).toFixed(1) : "—");
+  const occupancyPct = pct(stats.occupied);
+  const availablePct = pct(stats.available);
   // PROGRAMADOR = súper-rol: ve TODOS los accesos rápidos (el filtro exacto lo dejaba sin ninguno)
   const visibleLinks = user?.role === UserRole.PROGRAMADOR ? QUICK_LINKS : QUICK_LINKS.filter(l => l.roles.includes(user?.role as any));
 
@@ -241,9 +249,9 @@ ${fila("Contratos", met.facturacion.subsActivas + " suscripciones activas", (met
       {/* KPIs */}
       <div id="tour-kpis" className="grid grid-cols-2 lg:grid-cols-5 gap-3 mb-10">
         <KpiCard label="Bauleras" value={stats.loading ? "…" : stats.total}   sub="Nordelta · Sector A"                  color="brand" />
-        <KpiCard label="Disponibles" value={stats.loading ? "…" : stats.available} sub={`${availablePct}% libre`}        color="green" />
-        <KpiCard label="Ocupadas"    value={stats.loading ? "…" : stats.occupied}  sub={`${occupancyPct}% ocupación`}    color={stats.occupied > 0 ? "red" : "gray"} />
-        <KpiCard label="Bloqueadas"  value={stats.loading ? "…" : stats.blocked}   sub={stats.blocked > 0 ? "fuera de servicio" : "ninguna"} color="gray" />
+        <KpiCard label="Disponibles" value={stats.loading ? "…" : stats.available} sub={reservadas > 0 ? `${availablePct}% libre · ${reservadas} con link enviado` : `${availablePct}% libre`}        color="green" />
+        <KpiCard label="Ocupadas"    value={stats.loading ? "…" : stats.occupied}  sub={`${occupancyPct}% de las habilitadas`}    color={stats.occupied > 0 ? "red" : "gray"} />
+        <KpiCard label="Bloqueadas"  value={stats.loading ? "…" : stats.blocked}   sub={stats.blocked > 0 ? "no se pueden vender" : "ninguna"} color="gray" />
         <KpiCard label="Facturación" value={stats.loading ? "…" : stats.billing !== null ? `$${stats.billing.toLocaleString("es-AR")}` : "—"} sub={stats.billing !== null ? "mensual · bauleras ocupadas" : "Sin datos aún"} color={stats.billing ? "green" : "gray"} />
       </div>
 
