@@ -369,6 +369,11 @@ export default function Reservations() {
                       <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${st.color}`}>
                         {st.label}
                       </span>
+                      {/* Tope de 48 h: si no paga, el link se cae y la baulera se libera sola */}
+                      {r.linkVence && (() => {
+                        const h = Math.round((Date.parse(r.linkVence) - Date.now()) / 3600000);
+                        return <div className={`text-[11px] mt-1 ${h <= 6 ? 'text-red-700 font-semibold' : 'text-gray-500'}`}>{h <= 0 ? 'Link vencido: se libera sola' : `El link vence en ${h} h`}</div>;
+                      })()}
                     </td>
                     <td className="px-4 py-3">
                       <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${mp.color}`}>

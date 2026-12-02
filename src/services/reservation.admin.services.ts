@@ -26,6 +26,8 @@ export interface AdminReservation {
   source?: string;
   faceEnrollStatus?: 'not_started' | 'queued' | 'enrolled' | 'failed' | 'revoked';
   paymentMode?: string;
+  // Tope de 48 h (02/12/2026): cuándo se cae el link si no se paga. null si no aplica.
+  linkVence?: string | null;
 }
 
 export interface AdminReservationsResponse {

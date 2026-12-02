@@ -428,6 +428,7 @@ export default function Vender() {
               <a href={mailUrl} className="bg-blue-600 text-white py-2.5 rounded-lg text-sm font-medium text-center">Enviar por mail</a>
             </div>
 
+            <p className="text-xs text-gray-500 mt-3">El link vale 48 horas. Si no se paga en ese plazo, se cae solo y la baulera vuelve a estar disponible.</p>
             <button onClick={() => setResult(null)} className="w-full mt-3 text-sm text-gray-500 underline">Generar otra venta</button>
           </section>
         )}
