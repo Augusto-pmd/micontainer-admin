@@ -86,6 +86,15 @@ export default function CajaDelMes() {
         <>
           {d.mp.viejo && <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mb-2">Mercado Pago no responde. Este dato es de las {new Date(d.mp.at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false })}.</p>}
           <Fila label="Mercado Pago" valor={pesos(c.mercadoPago)} sub={`${d.mp.cantidad} cobros · cuenta ${d.mp.cuenta.nombre || d.mp.cuenta.id}`} />
+          {/* MES EN CURSO: lo cobrado es hasta hoy; no todas las suscripciones debitan el 1°. Dato aparte: no entra en ningún total. */}
+          {d.pendienteMp && d.pendienteMp.suscripciones > 0 && (
+            <p className="text-[11px] text-sky-900 bg-sky-50 border border-sky-200 rounded-lg px-3 py-2 mb-1">
+              <b>Mes en curso: es lo cobrado hasta hoy.</b> Esperado del mes por Mercado Pago: <b>{pesos(d.pendienteMp.mensual)}</b> ({d.pendienteMp.suscripciones} suscripciones activas).
+              {d.pendienteMp.faltan && (d.pendienteMp.faltan.cantidad > 0
+                ? <> Falta debitar: <b>{pesos(d.pendienteMp.faltan.total)}</b> ({d.pendienteMp.faltan.cantidad} {d.pendienteMp.faltan.cantidad === 1 ? 'suscripción' : 'suscripciones'}{d.pendienteMp.faltan.proximo ? `; el próximo débito es el ${fechaCorta(d.pendienteMp.faltan.proximo)}` : ''}).</>
+                : <> Ya se debitaron todas las de este mes.</>)}
+            </p>
+          )}
           <Fila label="Transferencias" valor={pesos(c.transferencias)} sub={d.transfers.length === 1 ? '1 cargada' : `${d.transfers.length} cargadas`} />
           {c.devoluciones > 0 && <Fila label="Devoluciones" valor={pesos(-c.devoluciones)} />}
           <Fila fuerte label="Cobrado sin IVA" valor={pesos(c.cobradoSinIva)} />

@@ -20,6 +20,8 @@ export interface CajaMes {
   mpError: string | null;
   caja: Caja | null;
   mp: { cantidad: number; comisiones: number; otros: { cantidad: number; total: number }; cuenta: { id: string; nombre: string }; at: string; viejo: boolean } | null;
+  // Solo en el mes en curso: lo esperado por suscripciones y lo que falta debitar (dato aparte).
+  pendienteMp?: { suscripciones: number; mensual: number; faltan: { cantidad: number; total: number; proximo: string | null } | null } | null;
   transfers: Transfer[];
   gastos: Expense[];
   close: { invoicedNet: number } | null;
