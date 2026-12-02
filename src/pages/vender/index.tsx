@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { createManualSale, createOneTimeSale, createPlanSale } from "../../services/sales.services";
+import { createManualSale, createOneTimeSale, createPlanSale, createTransferSale } from "../../services/sales.services";
+import { errorDe, hoyAR, mesLargo, pesos } from "../../services/transfers.services";
 import { getFreeRoomsByM2, type FreeRoom } from "../../services/reservation.admin.services";
 import { getAllStorageRoomsServices } from "../../services/storageRoom.services";
 import { getLeads, type Lead } from "../../services/leads.services";
@@ -22,7 +23,11 @@ export default function Vender() {
     promoMonths: "0", promoUnit: "months", discountPct: "0", priceOverride: "",
     // 3 RUTAS SEPARADAS: subscription -> /sell · onetime -> /sell-onetime · plan -> /sell-plan
     paymentMode: "subscription",
+    // TRANSFERENCIA: la plata ya entró al banco (4ta ruta, /sell-transfer)
+    amount: "", paidOn: hoyAR(), firstPeriod: hoyAR().slice(0, 7), receipt: "",
   });
+  const [opId, setOpId] = useState(() => crypto.randomUUID());
+  const [vendida, setVendida] = useState<{ baulera: string; total: number } | null>(null);
   const [freeRooms, setFreeRooms] = useState<FreeRoom[]>([]);
   const [loadingRooms, setLoadingRooms] = useState(false);
   // Medidas REALES de la sucursal (listado, no tipeo a mano — evita errores de carga).
@@ -108,6 +113,37 @@ export default function Vender() {
     } finally {
       setLoadingRooms(false);
     }
+  };
+
+  // Venta por TRANSFERENCIA: registra la venta ya cobrada. El mismo opId viaja en los reintentos: si la
+  // primera llegó al servidor, la segunda se rechaza en vez de vender dos veces.
+  const registrarTransferencia = async (confirmar = false): Promise<void> => {
+    setError("");
+    if (!esEmail(form.email)) { setError("El email del cliente no es válido: revisalo"); return; }
+    if (!form.m2) { setError("Carga la medida (m2)"); return; }
+    if (!(Number(form.amount) > 0)) { setError("Carga el importe recibido"); return; }
+    if (!form.paidOn || !form.firstPeriod) { setError("Carga la fecha y el primer mes que cubre"); return; }
+    if (!confirmar && !window.confirm(`Vas a registrar una venta YA COBRADA por transferencia:\n\n• ${form.name || form.email}\n• ${form.bauleraCodigo || `baulera de ${form.m2} m² (automática)`}\n• ${pesos(Number(form.amount))}\n\n¿Ya viste la plata en el banco?`)) return;
+    setSubmitting(true);
+    try {
+      const r = await createTransferSale({
+        m2: Number(form.m2), storageRoomId: form.storageRoomId || undefined, bauleraCodigo: form.bauleraCodigo || undefined,
+        name: form.name, email: form.email, phone: form.phone, dni: form.dni,
+        durationMonths: Number(form.durationMonths) || 1, discountPct: Number(form.discountPct) || 0,
+        priceOverride: form.priceOverride ? Number(form.priceOverride) : undefined,
+        amount: Number(form.amount), paidOn: form.paidOn, firstPeriod: form.firstPeriod, receipt: form.receipt || undefined, opId, confirmar,
+      });
+      setVendida({ baulera: r.bauleraCodigo, total: r.total });
+    } catch (e) {
+      const x = errorDe(e, "No se pudo registrar la venta. Revisá Ventas en curso antes de reintentar.");
+      if (x.code === "confirmar" && !confirmar) {
+        if (window.confirm(`${x.avisos.join("\n")}\n\n¿La registro igual?`)) { setSubmitting(false); return registrarTransferencia(true); }
+      } else setError(x.texto);
+    } finally { setSubmitting(false); }
+  };
+  const otraVenta = () => {
+    setVendida(null); setElegido(null); setOpId(crypto.randomUUID()); setFreeRooms([]);
+    setForm((f) => ({ ...f, name: "", email: "", phone: "", dni: "", m2: "", storageRoomId: "", bauleraCodigo: "", amount: "", receipt: "" }));
   };
 
   const generar = async () => {
@@ -273,7 +309,7 @@ export default function Vender() {
 
         <section className="bg-white rounded-xl border border-gray-200 p-4">
           <h2 className="font-semibold text-gray-800 mb-3">Forma de pago y precio</h2>
-          <div className="grid grid-cols-3 gap-2 mb-3">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-3">
             <button type="button" onClick={() => set("paymentMode", "subscription")}
               className={`py-2.5 rounded-lg text-sm font-semibold border ${form.paymentMode === "subscription" ? "bg-green-600 text-white border-green-600" : "bg-white text-gray-700 border-gray-300"}`}>
               Suscripción mensual
@@ -286,14 +322,29 @@ export default function Vender() {
               className={`py-2.5 rounded-lg text-sm font-semibold border ${form.paymentMode === "plan" ? "bg-violet-700 text-white border-violet-700" : "bg-white text-gray-700 border-gray-300"}`}>
               Mes gratis (plan)
             </button>
+            <button type="button" onClick={() => { set("paymentMode", "transfer"); set("durationMonths", "1"); }}
+              className={`py-2.5 rounded-lg text-sm font-semibold border ${form.paymentMode === "transfer" ? "bg-sky-700 text-white border-sky-700" : "bg-white text-gray-700 border-gray-300"}`}>
+              Transferencia
+            </button>
           </div>
           <p className="text-xs text-gray-400 mb-3">
             {form.paymentMode === "subscription" && "Cobro mensual automático por Mercado Pago (suscripción). Corre hasta que el cliente la dé de baja."}
+            {form.paymentMode === "transfer" && "El cliente YA pagó por transferencia. No genera link ni débito automático: la baulera queda ocupada y los meses siguientes se cargan desde la ficha en Inventario."}
             {form.paymentMode === "onetime" && "El cliente paga TODOS los meses de una (un solo cobro, sin débito automático). Vence al final y hay que renovar a mano. 12+ meses aplica el descuento anual de la tarifa."}
             {form.paymentMode === "plan" && "MES GRATIS = 2 links. Link 2 (pago único): el PROPORCIONAL de los días que quedan de ESTE mes (hoy → 1°) — esos días no se regalan; se paga ahora o después. El período GRATIS arranca ese 1° y dura la promo. Link 1 (suscripción): hoy paga $0 y el primer débito completo cae el 1° al terminar el gratis — y de ahí SIEMPRE el 1°."}
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div><label className={label}>Desde</label><input className={input} type="date" value={form.startDate} onChange={(e) => set("startDate", e.target.value)} /></div>
+            {form.paymentMode === "transfer" ? (
+              <>
+                <div><label className={label}>Fecha en que entró *</label><input className={input} type="date" max={hoyAR()} value={form.paidOn} onChange={(e) => set("paidOn", e.target.value)} /></div>
+                <div><label className={label}>Importe recibido *</label><input className={input} type="number" min={1} value={form.amount} onChange={(e) => set("amount", e.target.value)} /></div>
+                <div><label className={label}>Primer mes que cubre *</label><input className={input} type="month" value={form.firstPeriod} onChange={(e) => set("firstPeriod", e.target.value)} /></div>
+                <div><label className={label}>Cantidad de meses *</label><input className={input} type="number" min={1} max={24} value={form.durationMonths} onChange={(e) => set("durationMonths", e.target.value)} /></div>
+                <div className="sm:col-span-2"><label className={label}>N° de comprobante (opcional)</label><input className={input} value={form.receipt} onChange={(e) => set("receipt", e.target.value)} /></div>
+              </>
+            ) : (
+              <div><label className={label}>Desde</label><input className={input} type="date" value={form.startDate} onChange={(e) => set("startDate", e.target.value)} /></div>
+            )}
             {form.paymentMode === "onetime" && (
               <div><label className={label}>Meses a pagar de una *</label><input className={input} type="number" min={1} value={form.durationMonths} onChange={(e) => set("durationMonths", e.target.value)} /></div>
             )}
@@ -328,14 +379,28 @@ export default function Vender() {
 
         {error && <div className="bg-red-50 border border-red-200 text-red-700 rounded-lg p-3 text-sm">{error}</div>}
 
-        {!result && (
+        {vendida && (
+          <section className="bg-green-50 border border-green-200 rounded-xl p-4">
+            <p className="text-sm text-green-900"><b>Venta registrada.</b> Baulera {vendida.baulera} · {pesos(vendida.total)} por transferencia · cubre desde {mesLargo(form.firstPeriod)}.</p>
+            <button onClick={otraVenta} className="w-full mt-3 text-sm text-gray-500 underline">Cargar otra venta</button>
+          </section>
+        )}
+
+        {!vendida && form.paymentMode === "transfer" && (
+          <button onClick={() => registrarTransferencia()} disabled={submitting}
+            className="w-full bg-sky-700 hover:bg-sky-800 text-white font-semibold py-3 rounded-xl disabled:opacity-50">
+            {submitting ? "Registrando..." : "Registrar venta"}
+          </button>
+        )}
+
+        {!result && !vendida && form.paymentMode !== "transfer" && (
           <button onClick={generar} disabled={submitting}
             className="w-full bg-green-600 hover:bg-green-700 text-white font-semibold py-3 rounded-xl disabled:opacity-50">
             {submitting ? "Generando link..." : "Generar link de pago"}
           </button>
         )}
 
-        {result && (
+        {result && !vendida && form.paymentMode !== "transfer" && (
           <section className="bg-green-50 border border-green-200 rounded-xl p-4">
             <p className="text-sm text-gray-700 mb-1">
               {result.paymentMode === "onetime"

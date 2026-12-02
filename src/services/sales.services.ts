@@ -63,3 +63,17 @@ export const createPlanSale = async (p: ManualSalePayload): Promise<ManualSaleRe
   const res = await api.post("/admin/reservations/sell-plan", p);
   return res.data;
 };
+
+// RUTA 4: TRANSFERENCIA — la plata ya entró al banco. No crea nada en Mercado Pago ni devuelve link.
+export interface TransferSalePayload extends Omit<ManualSalePayload, 'promoMonths' | 'promoUnit' | 'paymentMode' | 'startDate' | 'endDate'> {
+  amount: number;        // importe recibido
+  paidOn: string;        // 'YYYY-MM-DD' — día en que entró
+  firstPeriod: string;   // 'YYYY-MM' — primer mes que cubre
+  receipt?: string;
+  opId: string;          // evita que un doble clic registre dos ventas
+  confirmar?: boolean;
+}
+export const createTransferSale = async (p: TransferSalePayload): Promise<{ reservationId: string; bauleraCodigo: string; monthly: number; duration: number; total: number }> => {
+  const res = await api.post("/admin/reservations/sell-transfer", p, { skipErrorAlert: true } as object);
+  return res.data;
+};

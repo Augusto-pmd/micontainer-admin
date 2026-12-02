@@ -11,6 +11,7 @@ import { getAllStorageRoomsServices } from "@/services/storageRoom.services";
 import { getAdminReservations } from "@/services/reservation.admin.services";
 import { getMetricasServices, type MetricasNegocio } from "@/services/pricing.services";
 import { useTour } from "@/hooks/useTour";
+import CajaDelMes from "@/components/CajaDelMes";
 
 interface Stats {
   total: number;
@@ -144,7 +145,7 @@ export default function Dashboard() {
 </div>
 <div class="tiles">
   <div class="tile hero"><p class="l">Rinde 1 m² ocupado</p><p class="n">${met.porM2.realOcupado ? ar(met.porM2.realOcupado) + "/mes" : "—"}</p><p class="s">${met.porM2.realOcupado && rate ? usd(met.porM2.realOcupado, 1) + "/mes" : ""}</p></div>
-  <div class="tile"><p class="l">Facturación mensual</p><p class="n">${ar(met.facturacion.total)}</p><p class="s">${usd(met.facturacion.total)} · MP + efectivo</p></div>
+  <div class="tile"><p class="l">Facturación mensual</p><p class="n">${ar(met.facturacion.total)}</p><p class="s">${usd(met.facturacion.total)} · MP + efectivo / transferencia</p></div>
   <div class="tile"><p class="l">Ocupación de m²</p><p class="n">${pctOcup}%</p><p class="s">${Math.round(met.ocupadas.m2).toLocaleString("es-AR")} de ${Math.round(met.padron.m2).toLocaleString("es-AR")} m²</p></div>
   <div class="tile"><p class="l">Libre para alquilar</p><p class="n">${met.libres.unidades} baul. · ${Math.round(met.libres.m2)} m²</p><p class="s">potencial +${ar(met.potencialLibres)}/mes</p></div>
   <div class="tile"><p class="l">Techo a tarifa plena</p><p class="n">${ar(met.techo)}</p><p class="s">${usd(met.techo)}/mes</p></div>
@@ -159,9 +160,9 @@ ${fila("Precio de lista promedio del padrón", met.porM2.tarifaPromedio ? ar(met
 ${fila("Rendimiento del m² libre (a tarifa)", met.porM2.potencialLibre ? ar(met.porM2.potencialLibre) + "/m²/mes" : "—", "mejor mix que lo ya ocupado")}
 ${fila("Palanca principal de crecimiento", palanca, "libres " + ar(met.brecha.porLibres) + " vs precios " + ar(met.brecha.porPrecios))}
 ${fila("Padrón físico", met.padron.unidades + " bauleras · " + Math.round(met.padron.m2).toLocaleString("es-AR") + " m²", met.padron.sinMedida ? met.padron.sinMedida + " sin m² cargados" : "")}
-${fila("Contratos", met.facturacion.subsActivas + " suscripciones activas", (met.facturacion.subsPausadas ? met.facturacion.subsPausadas + " pausadas · " : "") + met.facturacion.baulerasEfectivo + " en efectivo")}
+${fila("Contratos", met.facturacion.subsActivas + " suscripciones activas", (met.facturacion.subsPausadas ? met.facturacion.subsPausadas + " pausadas · " : "") + met.facturacion.baulerasEfectivo + " en efectivo / transferencia")}
 </table>
-<p class="foot">Facturación <b>configurada</b> (MP + efectivo), no cobranza efectiva · ${rate ? `conversión a dólar ${rateTag} $${rate.toLocaleString("es-AR")}` : "sin cotización de dólar disponible"} · calculado en vivo el ${hoy} ${new Date(met.generado).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" })} hs · MiContainer — documento interno, no distribuir sin autorización.</p>
+<p class="foot">Facturación <b>configurada</b> (MP + efectivo / transferencia), no cobranza efectiva · ${rate ? `conversión a dólar ${rateTag} $${rate.toLocaleString("es-AR")}` : "sin cotización de dólar disponible"} · calculado en vivo el ${hoy} ${new Date(met.generado).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" })} hs · MiContainer — documento interno, no distribuir sin autorización.</p>
 <div class="noprint"><button onclick="window.print()">Imprimir / Guardar como PDF</button></div>
 </body></html>`;
     const w = window.open("", "_blank");
@@ -246,6 +247,9 @@ ${fila("Contratos", met.facturacion.subsActivas + " suscripciones activas", (met
         <KpiCard label="Facturación" value={stats.loading ? "…" : stats.billing !== null ? `$${stats.billing.toLocaleString("es-AR")}` : "—"} sub={stats.billing !== null ? "mensual · bauleras ocupadas" : "Sin datos aún"} color={stats.billing ? "green" : "gray"} />
       </div>
 
+      {/* CAJA DEL MES — el servidor decide quién la ve (solo dueños) */}
+      {esDueno && <CajaDelMes />}
+
       {/* MÉTRICAS DEL NEGOCIO — solo dueño (ADMIN/PROGRAMADOR). Rendimiento por m², facturación
           en pesos y dólares, potencial de lo libre y brecha al techo. Calculado en vivo. */}
       {esDueno && (
@@ -253,7 +257,7 @@ ${fila("Contratos", met.facturacion.subsActivas + " suscripciones activas", (met
           <div className="flex items-center justify-between flex-wrap gap-2 mb-4">
             <div>
               <p className="text-xs font-semibold text-gray-400 uppercase tracking-widest">Métricas del negocio</p>
-              <p className="text-[11px] text-gray-400 mt-0.5">Visible solo para el dueño · facturación configurada (MP + efectivo), no cobrado</p>
+              <p className="text-[11px] text-gray-400 mt-0.5">Visible solo para el dueño · facturación configurada (MP + efectivo / transferencia), no cobrado</p>
             </div>
             <div className="flex items-center gap-2">
               {met && (
@@ -289,7 +293,7 @@ ${fila("Contratos", met.facturacion.subsActivas + " suscripciones activas", (met
                   <Tile strong label="Rinde 1 m² ocupado" value={met.porM2.realOcupado ? `${ar(met.porM2.realOcupado)}/mes` : "—"}
                     sub={met.porM2.realOcupado && rate ? `${usd(met.porM2.realOcupado, 1)}/mes · lista ${ar(met.porM2.tarifaPromedio || 0)}` : `lista ${ar(met.porM2.tarifaPromedio || 0)}/m²`} />
                   <Tile label="Facturación mensual" value={ar(met.facturacion.total)}
-                    sub={`${usd(met.facturacion.total) || ""}${rate ? " · " : ""}MP ${ar(met.facturacion.mpAuthorized + met.facturacion.mpPaused)} + efectivo ${ar(met.facturacion.efectivo)}`} />
+                    sub={`${usd(met.facturacion.total) || ""}${rate ? " · " : ""}MP ${ar(met.facturacion.mpAuthorized + met.facturacion.mpPaused)} + efectivo / transferencia ${ar(met.facturacion.efectivo)}`} />
                   <Tile label="Ocupación de m²" value={`${pctOcup}%`}
                     sub={`${Math.round(met.ocupadas.m2).toLocaleString("es-AR")} de ${Math.round(met.padron.m2).toLocaleString("es-AR")} m² · ${met.ocupadas.unidades} bauleras`} />
                   <Tile label="Libre para alquilar" value={`${met.libres.unidades} bauleras · ${Math.round(met.libres.m2)} m²`}
@@ -300,7 +304,7 @@ ${fila("Contratos", met.facturacion.subsActivas + " suscripciones activas", (met
                     sub={`llenar libres ${ar(met.brecha.porLibres)} · alinear precios ${ar(met.brecha.porPrecios)}`} />
                 </div>
                 <p className="text-[10px] text-gray-400 mt-3">
-                  {met.facturacion.subsActivas} subs activas{met.facturacion.subsPausadas ? ` · ${met.facturacion.subsPausadas} pausadas (no cobran)` : ""} · {met.facturacion.baulerasEfectivo} en efectivo
+                  {met.facturacion.subsActivas} subs activas{met.facturacion.subsPausadas ? ` · ${met.facturacion.subsPausadas} pausadas (no cobran)` : ""} · {met.facturacion.baulerasEfectivo} en efectivo / transferencia
                   {rate ? ` · dólar ${rateTag} $${rate.toLocaleString("es-AR")}` : " · sin cotización de dólar ahora"}
                   {met.padron.sinMedida ? ` · ${met.padron.sinMedida} bauleras sin m² cargados` : ""} · calculado {new Date(met.generado).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" })}
                 </p>

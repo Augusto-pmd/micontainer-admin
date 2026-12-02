@@ -5,6 +5,8 @@ import { getOrdersByCustomerIdServices } from '../../services/order.services';
 import { updateCustomerServices } from '../../services/customer.services';
 import { getCobrosRechazadosServices, type CobroRechazado, type DeudaPendiente, type DeudaPagada, type GapPendiente } from '../../services/pricing.services';
 import { generarDeuda, anularDeuda, getAdminReservationById, getAdminReservations, liberarBaulera, type AdminReservationFull } from '../../services/reservation.admin.services';
+import TransferenciasBaulera from '@/components/TransferenciasBaulera';
+import { getMissingTransfers, mesLargo, type MissingTransfer } from '@/services/transfers.services';
 import type { StorageRoom, StorageRoomStatus } from '../../types/storageRoom';
 import type { Branch } from '../../types/branch';
 
@@ -127,6 +129,11 @@ export default function Inventory() {
   // GAPs del mes gratis SIN cobrar (proporcional diferido) → marcan CELESTE (plata pendiente de cobrar).
   const [gapsPend, setGapsPend] = useState<Map<string, GapPendiente>>(new Map());
   const gapPendDe = (room: StorageRoom) => gapsPend.get(String(room.space || '').trim().toUpperCase());
+
+  // Bauleras que pagan por TRANSFERENCIA y no tienen cargado el mes (el servidor avisa desde el día 10).
+  const [faltaTransf, setFaltaTransf] = useState<{ month: string; data: MissingTransfer[] } | null>(null);
+  const cargarFaltaTransf = () => { getMissingTransfers().then((r) => setFaltaTransf(r.activo ? r : null)).catch(() => { /* sin dato: el inventario carga igual */ }); };
+  useEffect(() => { cargarFaltaTransf(); }, []);
 
   const reload = async () => {
     try { const r = await getAllStorageRoomsServices({ limit: 1000 }); setRooms(r.data); } catch (e) { /* */ }
@@ -325,6 +332,15 @@ export default function Inventory() {
         </div>
       )}
 
+      {faltaTransf && faltaTransf.data.length > 0 && (
+        <div className="mb-4 border border-sky-300 bg-sky-50 rounded-xl px-4 py-3 text-sm text-sky-900">
+          <b>{faltaTransf.data.length} {faltaTransf.data.length === 1 ? 'baulera paga' : 'bauleras pagan'} por transferencia y no {faltaTransf.data.length === 1 ? 'tiene' : 'tienen'} cargado {mesLargo(faltaTransf.month)}</b>
+          <span className="block mt-0.5 text-sky-800">
+            {faltaTransf.data.map((x) => `${x.baulera} (${x.cliente || 'sin nombre'}${x.ultimoMes ? ` · último: ${mesLargo(x.ultimoMes)}` : ''})`).join(' · ')}
+          </span>
+        </div>
+      )}
+
       {/* Stats */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
         <StatCard label="Total" value={stats.total} cls="bg-gray-50 border-gray-200 text-gray-900" />
@@ -419,7 +435,8 @@ export default function Inventory() {
             // toque; y también se refrescan las bauleras (misma función que el mount/onChanged).
             cargarCobros();
             reload();
-          }} />
+          }}
+          onTransferencia={() => { cargarCobros(); reload(); cargarFaltaTransf(); }} />
       )}
     </div>
   );
@@ -485,7 +502,7 @@ function Row({ label, value }: { label: string; value: any }) {
   );
 }
 
-function RoomDetailModal({ detail, loading, onClose, onChanged, onRebilled, buscarTenant }: { detail: any; loading: boolean; onClose: () => void; onChanged?: () => void; onRebilled?: () => void; buscarTenant?: (code: string) => Promise<any> }) {
+function RoomDetailModal({ detail, loading, onClose, onChanged, onRebilled, buscarTenant, onTransferencia }: { detail: any; loading: boolean; onClose: () => void; onChanged?: () => void; onRebilled?: () => void; onTransferencia?: () => void; buscarTenant?: (code: string) => Promise<any> }) {
   const room = detail.room || {};
   const tenant = detail.tenant || room.tenant || null;
   const order = detail.order || null;
@@ -859,6 +876,8 @@ function RoomDetailModal({ detail, loading, onClose, onChanged, onRebilled, busc
                   </div>
                 )}
               </div>
+
+              {occupied && <TransferenciasBaulera roomId={String(room.id)} precio={Number(room.price) || 0} onCambio={onTransferencia} />}
 
               {/* ✓ PAGÓ DEUDA — el registro VISIBLE de los pagos únicos cobrados (Lucas 15/07: pagó
                   Débora el mes adeudado y no quedaba rastro en ningún lado). */}

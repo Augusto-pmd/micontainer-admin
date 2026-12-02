@@ -326,7 +326,7 @@ export default function Reservations() {
             <tbody className="divide-y">
               {filtered.map(r => {
                 const st  = STATUS_LABEL[r.status]    || { label: r.status, color: "bg-gray-100 text-gray-600" };
-                const mp  = MP_STATUS_LABEL[r.mpSubscriptionStatus] || { label: r.mpSubscriptionStatus, color: "bg-gray-100 text-gray-600" };
+                const mp  = r.paymentMode === "transfer" ? { label: "Transferencia", color: "bg-sky-50 text-sky-700" } : MP_STATUS_LABEL[r.mpSubscriptionStatus] || { label: r.mpSubscriptionStatus, color: "bg-gray-100 text-gray-600" };
                 return (
                   <tr key={r.id} className="hover:bg-gray-50 transition-colors">
                     <td className="px-4 py-3 font-mono text-xs text-gray-500 whitespace-nowrap">{r.id}</td>
