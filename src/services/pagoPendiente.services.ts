@@ -8,8 +8,14 @@ const quiet = { skipErrorAlert: true } as object;
 const ruta = (roomId: string, accion: string) => `/admin/pago-pendiente/${encodeURIComponent(roomId)}/${accion}`;
 
 // Baulera que figura libre o bloqueada pero tiene a alguien adentro → ocupada con pago pendiente.
-export const marcarPagoPendiente = async (roomId: string, d: { nombre: string; email?: string; telefono?: string; dni?: string }): Promise<void> => {
+// debeDesde: mes ('YYYY-MM') desde el que no tiene pago; con eso «Deuda completa» arma los meses atrasados.
+export const marcarPagoPendiente = async (roomId: string, d: { nombre: string; email?: string; telefono?: string; dni?: string; debeDesde?: string }): Promise<void> => {
   await api.post(ruta(roomId, 'marcar'), d, quiet);
+};
+
+// Corrige desde qué mes debe una baulera que ya está con pago pendiente.
+export const cambiarDebeDesde = async (roomId: string, debeDesde: string): Promise<void> => {
+  await api.post(ruta(roomId, 'desde'), { debeDesde }, quiet);
 };
 
 // El cliente regularizó por otro medio: saca la marca (la baulera sigue ocupada).

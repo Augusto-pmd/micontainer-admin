@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { generarLinkSuscripcion, horasRestantes, marcarAlDia, marcarPagoPendiente, type DesdeCobro, type LinkSuscripcion } from '@/services/pagoPendiente.services';
-import { errorDe, fechaCorta, pesos } from '@/services/transfers.services';
+import { cambiarDebeDesde, generarLinkSuscripcion, horasRestantes, marcarAlDia, marcarPagoPendiente, type DesdeCobro, type LinkSuscripcion } from '@/services/pagoPendiente.services';
+import { errorDe, fechaCorta, hoyAR, mesLargo, pesos } from '@/services/transfers.services';
 import { getLeads, type Lead } from '@/services/leads.services';
 
 const campo = 'w-full text-xs border border-gray-300 rounded px-2 py-1.5';
@@ -51,6 +51,18 @@ export default function SuscripcionBaulera({ room, cliente, telefono, onCambio, 
     finally { setOcupado(false); }
   };
 
+  // Corregir desde qué mes debe (de eso depende qué meses arma «Deuda completa»).
+  const cambiarDesde = async () => {
+    const actual = String(room.pagoPendienteDesde || '').slice(0, 7);
+    const mes = window.prompt(`¿Desde qué mes debe ${baulera}?\n\nEscribilo como AAAA-MM (por ejemplo ${hoyAR().slice(0, 7)}). Con ese dato «Deuda completa» arma los meses atrasados.`, actual);
+    if (!mes?.trim() || mes.trim() === actual) return;
+    setError(''); setOcupado(true);
+    try { await cambiarDebeDesde(roomId, mes.trim()); onResuelta?.(); }
+    catch (e) { setError(errorDe(e, 'No se pudo cambiar el mes.').texto); }
+    finally { setOcupado(false); }
+  };
+  const desdeTxt = (() => { const d = String(room.pagoPendienteDesde || ''); return !d ? '' : d.endsWith('-01') ? ` desde ${mesLargo(d.slice(0, 7))}` : ` desde el ${fechaCorta(d)}`; })();
+
   const mensaje = link ? `Hola${cliente ? ' ' + cliente.split(' ')[0] : ''}! Te paso el link para adherir el débito automático de tu baulera ${baulera} de Mi Container (${pesos(link.monto)} por mes). El link vale 48 horas: ${link.initPoint}` : '';
   const wa = (() => { let p = String(telefono || '').replace(/\D/g, ''); if (p && !p.startsWith('54')) p = '549' + p.replace(/^0/, ''); return `https://wa.me/${p}?text=${encodeURIComponent(mensaje)}`; })();
   const copiar = async () => { try { await navigator.clipboard.writeText(link!.initPoint); setCopiado(true); setTimeout(() => setCopiado(false), 2000); } catch { /* el campo queda para copiar a mano */ } };
@@ -62,9 +74,9 @@ export default function SuscripcionBaulera({ room, cliente, telefono, onCambio, 
         <div className="mb-4 rounded-lg border border-amber-400 bg-amber-50 px-3 py-2.5">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <p className="text-sm font-bold text-amber-900">Ocupada · pago pendiente{room.pagoPendienteDesde ? ` desde el ${fechaCorta(String(room.pagoPendienteDesde))}` : ''}</p>
+              <p className="text-sm font-bold text-amber-900">Ocupada · pago pendiente{desdeTxt} <button onClick={cambiarDesde} disabled={ocupado} className="text-[11px] font-normal underline text-amber-800 disabled:opacity-50">cambiar</button></p>
               <p className="text-xs text-amber-800 mt-0.5">
-                {room.pagoPendienteMotivo === 'baja_vencida' ? 'Se dio de baja y venció el período que tenía pago, pero la baulera no fue liberada.' : 'Hay alguien adentro sin un pago vigente.'}
+                {room.pagoPendienteMotivo === 'baja_vencida' ? 'Se dio de baja y venció el período que tenía pago, pero la baulera no fue liberada.' : room.pagoPendienteMotivo === 'reventa_sin_pagar' ? 'Ya ocupaba la baulera, se le hizo una venta nueva con link y no lo pagó en 48 horas.' : 'Hay alguien adentro sin un pago vigente.'}
                 {' '}No se ofrece en la web ni se puede vender. Mandale el link de suscripción, o usá «Liberar baulera» cuando haya retirado sus cosas.
               </p>
             </div>
@@ -128,13 +140,14 @@ export default function SuscripcionBaulera({ room, cliente, telefono, onCambio, 
 export function MarcarPagoPendiente({ roomId, baulera, onCambio }: { roomId: string; baulera: string; onCambio?: () => void }) {
   const [abierto, setAbierto] = useState(false);
   const [f, setF] = useState({ nombre: '', email: '', telefono: '', dni: '' });
+  const [debeDesde, setDebeDesde] = useState(hoyAR().slice(0, 7));
   const [clientes, setClientes] = useState<Lead[] | null>(null);
   const [q, setQ] = useState('');
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState('');
   const set = (k: keyof typeof f, v: string) => setF((x) => ({ ...x, [k]: v }));
 
-  useEffect(() => { setAbierto(false); setError(''); setQ(''); setF({ nombre: '', email: '', telefono: '', dni: '' }); }, [roomId]);
+  useEffect(() => { setAbierto(false); setError(''); setQ(''); setF({ nombre: '', email: '', telefono: '', dni: '' }); setDebeDesde(hoyAR().slice(0, 7)); }, [roomId]);
   const abrir = () => {
     setAbierto(true);
     if (!clientes) getLeads().then((r) => setClientes(r.clientes || [])).catch(() => setClientes([]));
@@ -146,7 +159,7 @@ export function MarcarPagoPendiente({ roomId, baulera, onCambio }: { roomId: str
   const guardar = async () => {
     setError(''); setGuardando(true);
     try {
-      await marcarPagoPendiente(roomId, { nombre: f.nombre.trim(), email: f.email.trim() || undefined, telefono: f.telefono.trim() || undefined, dni: f.dni.trim() || undefined });
+      await marcarPagoPendiente(roomId, { nombre: f.nombre.trim(), email: f.email.trim() || undefined, telefono: f.telefono.trim() || undefined, dni: f.dni.trim() || undefined, debeDesde: debeDesde || undefined });
       onCambio?.();
     } catch (e) { setError(errorDe(e, 'No se pudo marcar.').texto); }
     finally { setGuardando(false); }
@@ -178,6 +191,8 @@ export function MarcarPagoPendiente({ roomId, baulera, onCambio }: { roomId: str
             <div><label className={rotulo}>Email</label><input type="email" className={campo} value={f.email} onChange={(e) => set('email', e.target.value)} /></div>
             <div><label className={rotulo}>Teléfono</label><input className={campo} value={f.telefono} onChange={(e) => set('telefono', e.target.value)} /></div>
             <div><label className={rotulo}>DNI (opcional)</label><input className={campo} value={f.dni} onChange={(e) => set('dni', e.target.value)} /></div>
+            <div><label className={rotulo}>Debe desde (mes)</label><input type="month" max={hoyAR().slice(0, 7)} className={campo} value={debeDesde} onChange={(e) => setDebeDesde(e.target.value)} /></div>
+            <p className="col-span-2 text-[10px] text-amber-900">Poné el primer mes que no pagó: con ese dato «Deuda completa» arma un solo link con todos los meses atrasados.</p>
           </div>
           <div className="flex gap-2">
             <button onClick={guardar} disabled={guardando || f.nombre.trim().length < 3} className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded text-sm font-semibold disabled:opacity-50">{guardando ? 'Guardando…' : 'Confirmar'}</button>
