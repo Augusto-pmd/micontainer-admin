@@ -837,7 +837,7 @@ function RoomDetailModal({ detail, loading, onClose, onChanged, onRebilled, busc
   const [anularMsg, setAnularMsg] = useState('');
   const liberar = async () => {
     const cod = room.space || room.name;
-    if (!window.confirm(`¿LIBERAR la baulera ${cod}?\n\nHacelo solo si el cliente YA RETIRÓ sus cosas: la baulera vuelve a ofrecerse en la web.\n\n• Queda DISPONIBLE para revender\n• CORTA el cobro de ${cod} en Mercado Pago\n• MATA el link de pago de ${cod} (nadie más se puede suscribir con él)\n• Si tiene reserva, queda cancelada\n\nEs SOLO esta baulera — si el cliente tiene otras, NO se tocan.`)) return;
+    if (!window.confirm(`¿LIBERAR Y DAR DE BAJA la baulera ${cod}?\n\nHacelo solo si el cliente YA RETIRÓ sus cosas: la baulera vuelve a ofrecerse en la web.\n\n• Queda DISPONIBLE para revender\n• CORTA el cobro de ${cod} en Mercado Pago\n• MATA el link de pago de ${cod} (nadie más se puede suscribir con él)\n• Si tiene reserva, queda cancelada\n\nEs SOLO esta baulera — si el cliente tiene otras, NO se tocan.`)) return;
     setLiberando(true); setLiberarMsg('');
     try {
       const out = await liberarBaulera(room.id);
@@ -974,9 +974,9 @@ function RoomDetailModal({ detail, loading, onClose, onChanged, onRebilled, busc
                       </button>
                     )}
                     <button onClick={liberar} disabled={liberando}
-                      title="Libera SOLO esta baulera (y opcionalmente corta su suscripción en MP). No toca las otras bauleras del cliente."
+                      title="Da de baja y libera SOLO esta baulera: corta su cobro en Mercado Pago, cancela la venta y la deja disponible en el acto. No toca las otras bauleras del cliente."
                       className="text-xs font-bold px-3 py-1.5 rounded-lg text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-50">
-                      {liberando ? 'Liberando…' : 'Liberar baulera'}
+                      {liberando ? 'Liberando…' : 'Liberar baulera / dar de baja'}
                     </button>
                   </div>
                 )}
@@ -986,7 +986,7 @@ function RoomDetailModal({ detail, loading, onClose, onChanged, onRebilled, busc
               {occupied && room.bajaProgramada && (
                 <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5">
                   <p className="text-sm font-bold text-amber-900">Baja registrada: la conserva hasta el {String(room.bajaProgramada).split('-').reverse().join('/')}</p>
-                  <p className="text-xs text-amber-800 mt-0.5">Al día siguiente pasa a «pago pendiente»: no se libera sola. Si el cliente ya la vació, liberala con «Liberar baulera»; si se queda, mandale el link de suscripción.</p>
+                  <p className="text-xs text-amber-800 mt-0.5">Al día siguiente pasa a «pago pendiente»: no se libera sola. Si el cliente ya la vació, liberala con «Liberar baulera / dar de baja»; si se queda, mandale el link de suscripción.</p>
                 </div>
               )}
               {occupied && <SuscripcionBaulera room={room} cliente={tenantName || undefined} telefono={tenant?.phone} onCambio={onTransferencia} onResuelta={onChanged} />}

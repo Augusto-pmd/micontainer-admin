@@ -77,7 +77,7 @@ export default function SuscripcionBaulera({ room, cliente, telefono, onCambio, 
               <p className="text-sm font-bold text-amber-900">Ocupada · pago pendiente{desdeTxt} <button onClick={cambiarDesde} disabled={ocupado} className="text-[11px] font-normal underline text-amber-800 disabled:opacity-50">cambiar</button></p>
               <p className="text-xs text-amber-800 mt-0.5">
                 {room.pagoPendienteMotivo === 'baja_vencida' ? 'Se dio de baja y venció el período que tenía pago, pero la baulera no fue liberada.' : room.pagoPendienteMotivo === 'reventa_sin_pagar' ? 'Ya ocupaba la baulera, se le hizo una venta nueva con link y no lo pagó en 48 horas.' : 'Hay alguien adentro sin un pago vigente.'}
-                {' '}No se ofrece en la web ni se puede vender. Mandale el link de suscripción, o usá «Liberar baulera» cuando haya retirado sus cosas.
+                {' '}No se ofrece en la web ni se puede vender. Mandale el link de suscripción, o usá «Liberar baulera / dar de baja» cuando haya retirado sus cosas.
               </p>
             </div>
             <button onClick={alDia} disabled={ocupado} className="shrink-0 text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-amber-500 text-amber-900 hover:bg-amber-100 disabled:opacity-50">Marcar al día</button>

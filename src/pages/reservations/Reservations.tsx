@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { BsPersonBoundingBox } from "react-icons/bs";
-import { getAdminReservations, deleteAdminReservation, cancelAdminReservation, getFacePhoto, confirmFaceEnrolled, rejectFacePhoto, getFreeRoomsByM2, reassignReservationRoom, updateAdminReservation, getMpCandidatas, vincularMp, cambiarPrecioSub, type AdminReservation, type FreeRoom, type MpCandidata } from "@/services/reservation.admin.services";
+import { getAdminReservations, ADICIONALES, adicionalesPendientes, marcarAddonEntregado, deleteAdminReservation, cancelAdminReservation, getFacePhoto, confirmFaceEnrolled, rejectFacePhoto, getFreeRoomsByM2, reassignReservationRoom, updateAdminReservation, getMpCandidatas, vincularMp, cambiarPrecioSub, type AdminReservation, type FreeRoom, type MpCandidata } from "@/services/reservation.admin.services";
 import { showError } from "@/utils/alerts";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -21,12 +22,7 @@ const MP_STATUS_LABEL: Record<string, { label: string; color: string }> = {
 
 // Add-ons que el cliente eligió en la web. Candado/kit se ENTREGAN y COBRAN en persona (no van
 // en el pago online), el retiro se coordina → el staff los ve acá para prepararlos/cobrarlos.
-const ADDON_LABELS: Record<string, { name: string; action: string }> = {
-  lock:   { name: "Candado",      action: "entregar" },
-  pack:   { name: "Kit embalaje", action: "entregar" },
-  pickup: { name: "Retiro",       action: "coordinar" },
-  insure: { name: "Seguro",       action: "—" },
-};
+// Desde el 16/12/2026 cada uno se puede marcar como hecho (ADICIONALES, en el servicio).
 
 export default function Reservations() {
   const [reservations, setReservations] = useState<AdminReservation[]>([]);
@@ -34,6 +30,25 @@ export default function Reservations() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  // Llegando desde el aviso del Dashboard (?entregas=1) se ven solo las ventas con algo por entregar.
+  const [params, setParams] = useSearchParams();
+  const soloEntregas = params.get("entregas") === "1";
+  const [entregando, setEntregando] = useState("");
+  const marcarEntrega = async (r: AdminReservation, k: string, hecho: boolean) => {
+    const a = ADICIONALES[k];
+    if (!hecho && !window.confirm(`¿Volver a dejar «${a.name}» de ${r.bauleraCodigo || r.customerName} como pendiente?`)) return;
+    setEntregando(r.id + k);
+    try {
+      await marcarAddonEntregado(r.id, k, hecho);
+      setReservations((x) => x.map((rv) => {
+        if (rv.id !== r.id) return rv;
+        const e = { ...(rv.addonsEntregados || {}) };
+        if (hecho) e[k] = { at: new Date().toISOString(), by: "" }; else delete e[k];
+        return { ...rv, addonsEntregados: e };
+      }));
+    } catch (e: any) { showError(e?.response?.data?.error || "No se pudo guardar la entrega."); }
+    finally { setEntregando(""); }
+  };
   const [reassignFor, setReassignFor] = useState<AdminReservation | null>(null);
   const [freeRooms, setFreeRooms] = useState<FreeRoom[]>([]);
   const [selectedRoom, setSelectedRoom] = useState("");
@@ -209,6 +224,7 @@ export default function Reservations() {
   useEffect(() => {
     let list = reservations;
     if (statusFilter !== "all") list = list.filter(r => r.status === statusFilter);
+    if (soloEntregas) list = list.filter(r => adicionalesPendientes(r).length > 0);
     if (search.trim()) {
       const q = search.toLowerCase();
       // Mismo criterio que el servidor + CÓDIGO DE BAULERA (canonizado: "a2-42" = "A2-042"). Sin el
@@ -230,7 +246,7 @@ export default function Reservations() {
       );
     }
     setFiltered(list);
-  }, [search, statusFilter, reservations]);
+  }, [search, statusFilter, reservations, soloEntregas]);
 
   const fmt = (n: number) => `$${n?.toLocaleString("es-AR")}`;
   const fmtDate = (s: string | null) => s ? new Date(s).toLocaleDateString("es-AR") : "—";
@@ -299,12 +315,19 @@ export default function Reservations() {
         </Select>
       </div>
 
+      {soloEntregas && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border border-amber-300 bg-amber-50 rounded-xl px-4 py-3 text-sm text-amber-900">
+          <span><b>Mostrando solo las ventas con algo por entregar o coordinar ({filtered.length}).</b> Cuando lo entregues, tocá «✓ Entregado» y sale de esta lista.</span>
+          <button onClick={() => setParams({})} className="font-semibold underline">Ver todas las ventas</button>
+        </div>
+      )}
+
       {/* Tabla */}
       {loading ? (
         <div className="text-center py-16 text-gray-400">Cargando reservas...</div>
       ) : filtered.length === 0 ? (
         <div className="text-center py-16 text-gray-400">
-          {reservations.length === 0 ? "Todavía no hay reservas online." : "No hay resultados para la búsqueda."}
+          {reservations.length === 0 ? "Todavía no hay reservas online." : soloEntregas ? "No queda nada por entregar ni coordinar." : "No hay resultados para la búsqueda."}
         </div>
       ) : (
         <div className="bg-white rounded-xl border overflow-auto">
@@ -336,14 +359,22 @@ export default function Reservations() {
                       <div className="text-xs text-gray-500">{r.customerEmail}</div>
                       {r.customerPhone && <div className="text-xs text-gray-400">{r.customerPhone}</div>}
                       {r.customerDni  && <div className="text-xs text-gray-400">DNI: {r.customerDni}</div>}
-                      {Array.isArray(r.addons) && r.addons.some((k) => ADDON_LABELS[k] && ADDON_LABELS[k].action !== "—") && (
-                        <div className="flex flex-wrap gap-1 mt-1.5">
+                      {Array.isArray(r.addons) && r.addons.some((k) => ADICIONALES[k]) && (
+                        <div className="flex flex-col items-start gap-1 mt-1.5">
                           {r.addons.map((k) => {
-                            const a = ADDON_LABELS[k];
-                            if (!a || a.action === "—") return null;
-                            return (
-                              <span key={k} title="El cliente lo eligió: preparar y cobrar al entregar" className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-800 border border-amber-200">
+                            const a = ADICIONALES[k];
+                            if (!a) return null;
+                            const hecho = (r.addonsEntregados || {})[k];
+                            const cerrada = r.status === "cancelled";
+                            return hecho ? (
+                              <span key={k} className="inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-green-100 text-green-800 border border-green-200">
+                                ✓ {a.name} · {a.done}{hecho.at ? ` el ${new Date(hecho.at).toLocaleDateString("es-AR", { day: "2-digit", month: "2-digit" })}` : ""}
+                                <button onClick={() => marcarEntrega(r, k, false)} disabled={entregando === r.id + k} className="underline font-normal text-green-700 disabled:opacity-50">deshacer</button>
+                              </span>
+                            ) : (
+                              <span key={k} title="El cliente lo eligió: preparar y cobrar al entregar" className={`inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded-full text-[10px] font-semibold border ${cerrada ? "bg-gray-100 text-gray-500 border-gray-200" : "bg-amber-100 text-amber-800 border-amber-200"}`}>
                                 {a.name} · {a.action}
+                                {!cerrada && <button onClick={() => marcarEntrega(r, k, true)} disabled={entregando === r.id + k} className="px-1.5 py-0.5 rounded-full bg-amber-600 hover:bg-amber-700 text-white disabled:opacity-50">✓ {a.done === "coordinado" ? "Coordinado" : "Entregado"}</button>}
                               </span>
                             );
                           })}

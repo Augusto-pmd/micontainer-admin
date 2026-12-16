@@ -8,7 +8,7 @@ import { IoMdSettings } from "react-icons/io";
 import { useAuth } from "@/stores/authStore";
 import { UserRole } from "@/types/auth";
 import { getAllStorageRoomsServices } from "@/services/storageRoom.services";
-import { getAdminReservations } from "@/services/reservation.admin.services";
+import { getAdminReservations, ADICIONALES, adicionalesPendientes } from "@/services/reservation.admin.services";
 import { getMetricasServices, type MetricasNegocio } from "@/services/pricing.services";
 import { useTour } from "@/hooks/useTour";
 import CajaDelMes from "@/components/CajaDelMes";
@@ -83,6 +83,7 @@ export default function Dashboard() {
   const [faceQueued, setFaceQueued] = useState(0);
   // Clientes que eligieron candado/kit: se entregan y cobran en persona → hay que prepararlos.
   const [addonsPending, setAddonsPending] = useState(0);
+  const [addonsDetalle, setAddonsDetalle] = useState<string[]>([]);
   // MÉTRICAS DEL NEGOCIO (26/08): SOLO dueño (ADMIN/PROGRAMADOR) — plata por m², facturación,
   // potencial y brecha. Los operadores no ven este cuadro ni se consulta el endpoint para ellos.
   const esDueno = user?.role === UserRole.PROGRAMADOR || user?.role === UserRole.ADMIN;
@@ -176,10 +177,10 @@ ${fila("Contratos", met.facturacion.subsActivas + " suscripciones activas", (met
         const res: any = await getAdminReservations({ limit: 200 } as any);
         const rows: any[] = Array.isArray(res) ? res : (res.data || res.reservations || []);
         setFaceQueued(rows.filter((r) => r.faceEnrollStatus === "queued").length);
-        setAddonsPending(rows.filter((r) =>
-          (r.status === "active" || r.status === "pending_payment") &&
-          Array.isArray(r.addons) && r.addons.some((k: string) => k === "lock" || k === "pack")
-        ).length);
+        // Qué hay que entregar o coordinar y a quién (lo ya marcado como hecho no cuenta).
+        const conEntrega = rows.filter((r) => adicionalesPendientes(r).length > 0);
+        setAddonsPending(conEntrega.length);
+        setAddonsDetalle(conEntrega.map((r) => `${r.bauleraCodigo || "sin baulera"} · ${r.customerName || r.customerEmail || "sin nombre"}: ${adicionalesPendientes(r).map((k) => ADICIONALES[k].name.toLowerCase()).join(", ")}`));
       } catch { /* sin badge */ }
     })();
   }, []);
@@ -238,9 +239,12 @@ ${fila("Contratos", met.facturacion.subsActivas + " suscripciones activas", (met
             </Link>
           )}
           {addonsPending > 0 && (
-            <Link to="/ventas" className="inline-flex items-center gap-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-semibold px-5 py-2.5 rounded-xl shadow-sm transition-colors">
-              <FaBoxOpen className="text-lg" /> Add-ons por entregar (candado/kit)
-              <span className="bg-amber-600 text-white text-xs font-bold rounded-full px-2 py-0.5">{addonsPending}</span>
+            <Link to="/ventas?entregas=1" className="inline-flex items-start gap-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-semibold px-5 py-2.5 rounded-xl shadow-sm transition-colors">
+              <FaBoxOpen className="text-lg mt-0.5" />
+              <span>
+                <span className="flex items-center gap-2">Por entregar o coordinar <span className="bg-amber-600 text-white text-xs font-bold rounded-full px-2 py-0.5">{addonsPending}</span></span>
+                {addonsDetalle.map((d) => <span key={d} className="block text-xs font-normal text-amber-900">{d}</span>)}
+              </span>
             </Link>
           )}
         </div>

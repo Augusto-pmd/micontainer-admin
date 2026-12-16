@@ -18,6 +18,8 @@ export interface AdminReservation {
   startDate: string;
   duration: number;
   addons: string[];
+  // Adicionales ya entregados o coordinados: { lock: { at, by }, ... }
+  addonsEntregados?: Record<string, { at: string; by: string }>;
   createdAt: string | null;
   cancelledAt: string | null;
   storageRoomId?: string | null;
@@ -197,4 +199,19 @@ export interface DeudaCompletaRes {
 export const getDeudaCompleta = async (roomId: string | number): Promise<DeudaCompletaRes> => {
   const res = await api.get(`/admin/reservations/deuda-completa/${encodeURIComponent(String(roomId))}`, { skipErrorAlert: true } as object);
   return res.data;
+};
+
+// ENTREGAS (16/12/2026): candado y kit se entregan en persona y el retiro se coordina. Qué adicionales
+// piden una acción del operador, y cuáles de una venta siguen pendientes.
+export const ADICIONALES: Record<string, { name: string; action: string; done: string }> = {
+  lock:   { name: 'Candado',      action: 'entregar',  done: 'entregado' },
+  pack:   { name: 'Kit embalaje', action: 'entregar',  done: 'entregado' },
+  pickup: { name: 'Retiro',       action: 'coordinar', done: 'coordinado' },
+};
+export const adicionalesPendientes = (r: { status: string; addons?: string[]; addonsEntregados?: Record<string, unknown> }): string[] =>
+  (r.status === 'active' || r.status === 'pending_payment') && Array.isArray(r.addons)
+    ? r.addons.filter((k) => ADICIONALES[k] && !(r.addonsEntregados || {})[k]) : [];
+// Marca (hecho = true) o desmarca un adicional de la venta como entregado / coordinado.
+export const marcarAddonEntregado = async (id: string, addon: string, hecho = true): Promise<void> => {
+  await api.post(`/admin/reservations/${id}/addon-entregado`, { addon, hecho });
 };
