@@ -101,6 +101,8 @@ const links: LinkItem[] = [
     icon: "promo",
     roles: [UserRole.ADMIN],
   },
+  // MOROSIDAD (16/12/2026): estudio de cobranza. El servidor decide quién lo ve (solo dueños).
+  { name: "Morosidad", href: "/morosidad", icon: "morosidad", roles: [UserRole.ADMIN] },
   { name: "Auditoría", href: "/auditoria", icon: "auditoria", roles: [UserRole.ADMIN] },
   { name: "Mantenimiento", href: "/mantenimiento", icon: "mantenimiento", roles: [UserRole.ADMIN] },
   // DEBUG — solo el PROGRAMADOR (Lucas). Herramientas de diagnóstico; crece con el tiempo.
@@ -173,6 +175,8 @@ function MenuItem({
         return <MdAttachMoney className="text-xl text-green-600" />;
       case "promo":
         return <MdLocalOffer className="text-xl text-green-600" />;
+      case "morosidad":
+        return <FaChartLine className="text-xl text-green-600" />;
       case "auditoria":
         return <FaClipboardCheck className="text-xl text-green-600" />;
       case "mantenimiento":
