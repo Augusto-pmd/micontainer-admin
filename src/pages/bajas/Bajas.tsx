@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { diaAR, editarBaja, getBajas, numeroBaja, type Baja, type CambiosBaja, type EstadoBaja } from '@/services/bajas.services';
 import { errorDe, fechaCorta, pesos } from '@/services/transfers.services';
 import { armarContratoBaja } from './contratoBaja';
+import MiContainerLogo from '@/assets/img/MiContainerLogo.png';
 
 // BAJAS (16/12/2026, pedido Augusto): un solo lugar con todas las bajas de clientes. Cada baja nace
 // sola cuando el cliente cancela, o cuando se usa «Dar de baja» o «Liberar baulera / dar de baja».
@@ -36,7 +37,7 @@ export default function Bajas() {
   const imprimir = (b: Baja) => {
     const w = window.open('', '_blank');
     if (!w) { setError('El navegador bloqueó la ventana del contrato. Permití las ventanas emergentes para este sitio.'); return; }
-    w.document.write(armarContratoBaja(b));
+    w.document.write(armarContratoBaja(b, new Date(), new URL(MiContainerLogo, window.location.href).href));
     w.document.close();
     w.focus();
   };
