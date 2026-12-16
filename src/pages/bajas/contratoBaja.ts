@@ -3,11 +3,11 @@ import type { Baja } from '@/services/bajas.services';
 // CONTRATO DE BAJA para imprimir (16/12/2026, pedido Augusto). Se arma solo desde el registro de la
 // baja: no consulta nada. TODO texto que viene de la base pasa por esc().
 //
-// BORRADOR: el texto de las cláusulas y los datos de la empresa son una PROPUESTA para que Augusto
-// (y quien él consulte) los revise. No es un texto legal validado.
+// BORRADOR: el texto de las cláusulas es una PROPUESTA para que Augusto (y quien él consulte) lo
+// revise. No es un texto legal validado. La razón social sí está confirmada.
 export const EMPRESA = {
   marca: 'Mi Container',
-  razonSocial: 'CORDIS MS S.A.',   // A CONFIRMAR: quién figura como empresa (CORDIS MS S.A. / Mi Container S.R.L.)
+  razonSocial: 'CORDIS MS S.A.',   // confirmado por Augusto el 16/12/2026
   lugar: 'Nordelta, Tigre, Provincia de Buenos Aires',
 };
 
