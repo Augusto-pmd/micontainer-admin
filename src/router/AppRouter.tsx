@@ -12,6 +12,7 @@ import { Dashboard, GlobalMap } from "../pages/dashboard";
 import Inventory from "../pages/inventory";
 import { PricingEngine } from "../pages/pricing";
 import Reservations from "../pages/reservations/Reservations";
+import Bajas from "../pages/bajas/Bajas";
 import Waitlist from "../pages/waitlist";
 import Avisos from "../pages/avisos";
 import Tarifas from "../pages/tarifas";
@@ -360,6 +361,15 @@ export const router = createBrowserRouter([
         element: (
           <ProtectedRoute requiredRole={[UserRole.ADMIN, UserRole.OPERATOR]}>
             <Reservations />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        // BAJAS (16/12/2026): registro de bajas de clientes + contrato de baja para imprimir.
+        path: "bajas",
+        element: (
+          <ProtectedRoute requiredRole={[UserRole.ADMIN, UserRole.OPERATOR]}>
+            <Bajas />
           </ProtectedRoute>
         ),
       },

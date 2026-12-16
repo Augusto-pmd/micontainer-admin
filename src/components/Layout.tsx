@@ -4,7 +4,7 @@ import { UserRole } from "../types/auth";
 import { useState, useEffect } from "react";
 import { getCobrosRechazadosServices } from "../services/pricing.services";
 import { FaClipboardList, FaUserTie, FaFileInvoiceDollar, FaClipboardCheck } from "react-icons/fa6";
-import { MdDashboard, MdWarehouse, MdPointOfSale, MdHourglassEmpty, MdAttachMoney, MdLocalOffer, MdBuild } from "react-icons/md";
+import { MdDashboard, MdWarehouse, MdPointOfSale, MdHourglassEmpty, MdAttachMoney, MdLocalOffer, MdBuild, MdLogout } from "react-icons/md";
 import { HiOfficeBuilding, HiUsers, HiUserCircle, HiSpeakerphone } from "react-icons/hi";
 import { BsBuilding, BsGrid, BsCreditCard2Front } from "react-icons/bs";
 import { FaChartLine, FaLayerGroup } from "react-icons/fa";
@@ -24,6 +24,7 @@ const links: LinkItem[] = [
   { name: "Dashboard", href: "/dashboard", icon: "dashboard" },
   { name: "Vender", href: "/vender", icon: "vender", roles: [UserRole.ADMIN, UserRole.OPERATOR] },
   { name: "Ventas en curso", href: "/ventas", icon: "ventas", roles: [UserRole.ADMIN, UserRole.OPERATOR] },
+  { name: "Bajas", href: "/bajas", icon: "bajas", roles: [UserRole.ADMIN, UserRole.OPERATOR] },
   { name: "Mi Perfil", href: "/profile", icon: "profile" },
   {
     name: "Sucursales",
@@ -142,6 +143,8 @@ function MenuItem({
         return <FaFileInvoiceDollar className="text-xl text-green-600" />;
       case "ventas":
         return <MdPointOfSale className="text-xl text-green-600" />;
+      case "bajas":
+        return <MdLogout className="text-xl text-green-600" />;
       case "profile":
         return <HiUserCircle className="text-xl text-green-600" />;
       case "branch":

@@ -841,7 +841,7 @@ function RoomDetailModal({ detail, loading, onClose, onChanged, onRebilled, busc
     setLiberando(true); setLiberarMsg('');
     try {
       const out = await liberarBaulera(room.id);
-      const partes = ['Liberada ✓'];
+      const partes = ['Liberada ✓', 'baja registrada en «Bajas»'];
       if (out.subCancelada) partes.push('cobro cortado en MP');
       else if (out.subEncontrada) partes.push('OJO: no se pudo cortar la sub');
       if (out.linksMuertos) partes.push(`${out.linksMuertos} link(s) muerto(s)`);

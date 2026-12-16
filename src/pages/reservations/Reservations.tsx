@@ -131,7 +131,7 @@ export default function Reservations() {
     if (!window.confirm(`¿Dar de BAJA a ${r.customerName || r.customerEmail || r.id}?\n\n• Se cancela la suscripción en Mercado Pago (deja de cobrar)\n• La reserva queda cancelada\n• Si el cliente ya estaba activo, CONSERVA la baulera hasta el fin del período; después pasa a «pago pendiente» hasta que la liberes o se vuelva a suscribir\n• Si nunca pagó (link pendiente), la baulera se libera ahora`)) return;
     try {
       const baja = await cancelAdminReservation(r.id);
-      if (baja.ocupaHasta) window.alert(`Baja registrada. La baulera sigue ocupada hasta el ${baja.ocupaHasta.split('-').reverse().join('/')}. Al día siguiente pasa a «pago pendiente»: no se libera sola.`);
+      if (baja.ocupaHasta) window.alert(`Baja registrada. La baulera sigue ocupada hasta el ${baja.ocupaHasta.split('-').reverse().join('/')}. Al día siguiente pasa a «pago pendiente»: no se libera sola.\n\nQuedó registrada en «Bajas»: desde ahí se imprime el contrato de baja.`);
       setReservations((x) => x.map((rv) => rv.id === r.id ? { ...rv, status: "cancelled", mpSubscriptionStatus: "cancelled" } : rv));
       load(); // refetch real (auditoría ventas M2): la baulera quedó liberada y el update optimista no lo reflejaba
     } catch (e: any) {
