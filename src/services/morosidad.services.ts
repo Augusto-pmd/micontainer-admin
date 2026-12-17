@@ -19,14 +19,17 @@ export interface Morosidad {
   criterio: { diasReintento: number; diasIncobrable: number; diasMismaCuota: number };
   ocupacion: { ocupadas: number; habilitadas: number; bloqueadas: number; total: number; pct: number | null; pctSobreTotal: number | null; pagoPendiente: number };
   totales: {
-    meses: number; cuotas: number; monto: number; primerIntento: number; conAtraso: number; porLink: number; porTransferencia: number;
+    meses: number; cuotas: number; monto: number; primerIntento: number; conAtraso: number; porLink: number; porTransferencia: number; porOtroPago?: number;
     sinPagar: number; montoSinPagar: number; incobrable: number; montoIncobrable: number;
     pctNoATermino: number | null; pctRecuperado: number | null; pctSinCobrar: number | null; pctMontoSinCobrar: number | null; pctMontoIncobrable: number | null;
   };
   meses: MesMorosidad[];
   demoras: { casos: number; mediana: number | null; promedio: number | null; tramos: Array<{ tramo: string; n: number }> };
   motivos: Array<{ motivo: string; n: number }>;
-  abierta: { cantidad: number; total: number; enReintento: number; enMora: number; incobrable: number; tramos: Array<{ tramo: string; n: number; monto: number }>; casos: CasoAbierto[] };
+  abierta: {
+    cantidad: number; total: number; enReintento: number; enMora: number; incobrable: number; tramos: Array<{ tramo: string; n: number; monto: number }>; casos: CasoAbierto[];
+    debitoCortado?: Array<{ baulera: string; desde: string; mesesSinDebito: number; estimado: number }>;
+  };
   reincidencia: { clientes: number; conAtraso: number; reincidentes: number; pctDeLosAtrasos: number | null };
   calidad: {
     pagosLeidos: number; debitos: number; vinculo: { baulera: number; suscripcion: number; pagador: number; ninguno: number };
@@ -61,6 +64,10 @@ export function planillaMorosidad(d: Morosidad): string {
     ['DEUDA ABIERTA HOY'],
     ['Baulera', 'Cliente', 'Mes', 'Importe', 'Días', 'Estado', 'Motivo', 'Intentos de débito', 'Sigue ocupando'],
     ...d.abierta.casos.map((c) => [c.baulera, c.cliente, c.mes, c.monto, c.dias, c.estado.replace(/_/g, ' '), c.motivo, c.intentos, c.sigueAdentro === null ? 'sin dato' : c.sigueAdentro ? 'sí' : 'no']),
+    [],
+    ['DÉBITO CORTADO (Mercado Pago dejó de intentar y la baulera sigue ocupada; no está sumado arriba)'],
+    ['Baulera', 'Última cuota intentada', 'Meses sin débito desde entonces', 'Importe estimado'],
+    ...(d.abierta.debitoCortado || []).map((c) => [c.baulera, c.desde, c.mesesSinDebito, c.estimado]),
   ];
   return '﻿' + filas.map((f) => f.map(celda).join(';')).join('\r\n');
 }

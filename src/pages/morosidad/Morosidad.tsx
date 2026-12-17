@@ -99,6 +99,7 @@ export default function Morosidad() {
   const t = d?.totales;
   const casos = (d?.abierta.casos || []).filter((c) => filtro === 'todos' || c.estado === filtro);
   const sinVincular = d ? d.calidad.vinculo.pagador + d.calidad.vinculo.ninguno : 0;
+  const cortados = d?.abierta.debitoCortado || [];
 
   return (
     <div>
@@ -131,7 +132,7 @@ export default function Morosidad() {
           <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3 mb-5">
             <Tarjeta titulo="Ocupación hoy" valor={pc(d.ocupacion.pct)} detalle={<>{d.ocupacion.ocupadas} de {d.ocupacion.habilitadas} habilitadas{d.ocupacion.bloqueadas ? ` · ${d.ocupacion.bloqueadas} bloqueadas aparte` : ''}</>} />
             <Tarjeta titulo="No pagan a término" valor={pc(t.pctNoATermino)} detalle={<>{t.cuotas - t.primerIntento} de {t.cuotas} cuotas no entraron al primer intento</>} />
-            <Tarjeta titulo="De esas, terminan pagando" valor={pc(t.pctRecuperado)} detalle={<>{t.conAtraso} pagaron con atraso{t.porLink || t.porTransferencia ? ` (${t.porLink} con link, ${t.porTransferencia} por transferencia)` : ''}</>} />
+            <Tarjeta titulo="De esas, terminan pagando" valor={pc(t.pctRecuperado)} detalle={<>{t.conAtraso} pagaron con atraso{t.porLink || t.porTransferencia || t.porOtroPago ? ` (${t.porLink} con link de deuda, ${t.porOtroPago || 0} con otro pago a mano, ${t.porTransferencia} por transferencia)` : ''}</>} />
             <Tarjeta titulo="Cuánto tardan" valor={d.demoras.mediana === null ? '—' : `${num(d.demoras.mediana)} días`} detalle={<>la mitad de los atrasados paga en ese plazo o menos · promedio {num(d.demoras.promedio)} días</>} />
             <Tarjeta titulo="Queda sin cobrar" valor={pc(t.pctMontoSinCobrar)} detalle={<>{pesos(t.montoSinPagar)} de {pesos(t.monto)} · {t.sinPagar} cuotas</>} />
             <Tarjeta titulo="Incobrable estimado" valor={pesos(t.montoIncobrable)} detalle={<>{pc(t.pctMontoIncobrable)} de lo que se intentó cobrar · {t.incobrable} cuotas</>} />
@@ -218,18 +219,27 @@ export default function Morosidad() {
                 </div>
               </>
             )}
+            {cortados.length > 0 && (
+              <div className="text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2.5 mt-4">
+                <p className="font-semibold">Débito cortado en {cortados.length} {cortados.length === 1 ? 'baulera' : 'bauleras'}: la deuda real es mayor que la de arriba.</p>
+                <p className="mt-1">Mercado Pago dejó de intentar el cobro después de la última cuota impaga y el cliente sigue adentro. Los meses siguientes no figuran en este estudio (estimado: {pesos(cortados.reduce((s, c) => s + c.estimado, 0))}). Para que se cuenten, marcá la baulera como «ocupada · pago pendiente».</p>
+                <ul className="mt-1.5 list-disc pl-5">
+                  {cortados.map((c) => <li key={c.baulera}><b>{c.baulera}</b>: último intento en {mesBreve(c.desde)}, {c.mesesSinDebito} {c.mesesSinDebito === 1 ? 'mes' : 'meses'} sin débito desde entonces ({pesos(c.estimado)}).</li>)}
+                </ul>
+              </div>
+            )}
           </Bloque>
 
           <Bloque titulo="Cómo se mide y qué tan completo es el dato">
             <ul className="text-xs text-gray-600 space-y-1 list-disc pl-4">
               <li><b>Cuota:</b> el mes de una baulera que Mercado Pago intentó debitar. Los reintentos del mismo mes son la misma cuota.</li>
-              <li><b>Con atraso:</b> el primer intento rebotó y se pagó después, por un reintento, un link de deuda o una transferencia cargada.</li>
+              <li><b>Con atraso:</b> el primer intento rebotó y se pagó después: por un reintento, un pago manual de la suscripción, un link de deuda, una transferencia cargada u otro pago por Mercado Pago que nombra la baulera y es por el mismo importe.</li>
               <li><b>En reintento:</b> rebotó hace {d.criterio.diasReintento} días o menos; Mercado Pago todavía reintenta solo.</li>
               <li><b>Incobrable (estimado):</b> sin pagar y el cliente ya no ocupa la baulera, o sin pagar hace {d.criterio.diasIncobrable} días o más. Es un criterio, no un dato contable.</li>
               <li><b>Pago pendiente:</b> las {d.ocupacion.pagoPendiente} bauleras «ocupada · pago pendiente» suman sus meses adeudados aunque ya no haya débito ({d.calidad.cuotasSinDebito} cuotas).</li>
               <li><b>No cuenta como mora:</b> una venta que no se concretó (el débito del alta rebotó y el cliente nunca entró): {d.calidad.altasNoConcretadas} en el período.</li>
-              <li><b>Lo que no ve:</b> pagos de deuda hechos por fuera del sistema (efectivo, un link armado a mano en Mercado Pago). Esas cuotas figuran sin pagar.</li>
-              <li><b>Fuente:</b> {d.calidad.pagosLeidos} pagos leídos de la cuenta {d.calidad.cuenta.nombre || d.calidad.cuenta.id}, de los cuales {d.calidad.debitos} son débitos de suscripción. Identificados por baulera: {d.calidad.vinculo.baulera}; por suscripción: {d.calidad.vinculo.suscripcion}; solo por pagador: {d.calidad.vinculo.pagador}; sin identificar: {d.calidad.vinculo.ninguno}.</li>
+              <li><b>Lo que no ve:</b> pagos hechos por fuera de Mercado Pago (efectivo), o por Mercado Pago pero sin nombrar la baulera o por otro importe. Esas cuotas figuran sin pagar. Tampoco suma solo los meses posteriores a un débito cortado: los avisa aparte.</li>
+              <li><b>Fuente:</b> {d.calidad.pagosLeidos} pagos leídos de la cuenta de Mercado Pago, de los cuales {d.calidad.debitos} son débitos de suscripción. Identificados por baulera: {d.calidad.vinculo.baulera}; por suscripción: {d.calidad.vinculo.suscripcion}; solo por pagador: {d.calidad.vinculo.pagador}; sin identificar: {d.calidad.vinculo.ninguno}.</li>
             </ul>
             {d.calidad.debitos > 0 && sinVincular / d.calidad.debitos > 0.2 && (
               <p className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mt-3">Atención: {pc(Math.round((sinVincular / d.calidad.debitos) * 1000) / 10)} de los débitos no trae la baulera ni la suscripción. Los porcentajes generales valen, pero el detalle por cliente puede mezclar bauleras de un mismo pagador.</p>
