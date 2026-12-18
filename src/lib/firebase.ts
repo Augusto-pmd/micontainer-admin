@@ -3,7 +3,6 @@ import {
   getAuth,
   GoogleAuthProvider,
   signInWithPopup,
-  signInWithRedirect,
   getRedirectResult,
   signInWithEmailAndPassword,
   signOut,
@@ -68,10 +67,17 @@ async function assertAllowedDomain(user: User): Promise<User> {
 /**
  * Inicia sesion con Google. Popup para TODOS los dispositivos (desktop y mobile:
  * Android/Chrome, iPhone/Safari, etc.), porque el redirect esta roto en muchos
- * navegadores moviles por el bloqueo de cookies de terceros. Si el popup esta
- * bloqueado o no soportado, cae automaticamente a redirect (procesado por
- * completeGoogleRedirect al volver).
+ * navegadores moviles por el bloqueo de cookies de terceros.
+ *
+ * Si el navegador BLOQUEA la ventana, se avisa y se ofrece el camino de email y contrasena.
+ * Antes caia a redirect, que hoy no funciona en ningun navegador actual (el dominio de
+ * autenticacion no es el del panel y el navegador aisla el almacenamiento): la persona elegia su
+ * cuenta de Google y volvia al login sin sesion, en un bucle silencioso (caso real, 18/12/2026:
+ * el dueno no pudo entrar desde Chrome). Para que el redirect vuelva a servir hay que alinear
+ * authDomain con el dominio del panel y autorizar esa URL en Google Cloud; mientras tanto, aviso.
  */
+export const AVISO_VENTANA_BLOQUEADA =
+  'El navegador bloqueó la ventana de Google. Entrá con email y contraseña (acá abajo), o permití las ventanas emergentes de este sitio y probá de nuevo. Si no tenés contraseña, creala con «¿Olvidaste tu contraseña?».';
 export async function signInWithGoogle(): Promise<User | null> {
   try {
     const result = await signInWithPopup(auth, googleProvider);
@@ -79,8 +85,7 @@ export async function signInWithGoogle(): Promise<User | null> {
   } catch (err: unknown) {
     const code = (err as { code?: string })?.code || '';
     if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
-      await signInWithRedirect(auth, googleProvider);
-      return null;
+      throw new Error(AVISO_VENTANA_BLOQUEADA);
     }
     throw err;
   }
