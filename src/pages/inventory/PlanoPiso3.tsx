@@ -18,7 +18,7 @@ const COLOR: Record<string, { fill: string; stroke: string; ink: string }> = {
   gap:       { fill: '#e0f2fe', stroke: '#0ea5e9', ink: '#075985' },
 };
 const ROTULO: Record<string, string> = { available: 'Disponible', occupied: 'Ocupada', reserved: 'Reservada', blocked: 'Bloqueada' };
-const AVISO: Record<string, string> = { recobro: 'RECOBRO EN CURSO', rojo: 'PAGO RECHAZADO', naranja: 'PAGO RECHAZADO', gap: 'PROPORCIONAL SIN COBRAR' };
+const AVISO: Record<string, string> = { recobro: 'RECOBRO EN CURSO', rojo: 'PAGO RECHAZADO O DEUDA', naranja: 'PAGO RECHAZADO', gap: 'PROPORCIONAL SIN COBRAR' };
 const MARCA: Record<string, string> = { recobro: '$ ⟳', rojo: '$ !', naranja: '$ !', gap: '$ ◔' };
 
 const codigo = (r: StorageRoom) => String(r.space || '').trim().toUpperCase();

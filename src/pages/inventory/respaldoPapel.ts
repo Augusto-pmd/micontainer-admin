@@ -53,7 +53,8 @@ export function filasOcupadas(d: DatosRespaldo): Fila[] {
     const conFin = modo === 'onetime' || modo === 'transfer';
     const obs: string[] = [];
     const rj = rechazo.get(clave(codigo(room)));
-    if (rj) obs.push(`PAGO RECHAZADO ${plata(rj.monto)} el ${fecha(rj.fechaRechazo)}`);
+    if (rj && rj.origen === 'morosidad') obs.push(`DEBE ${rj.mesesAdeudados} ${rj.mesesAdeudados === 1 ? 'mes' : 'meses'}: ${plata(rj.totalAdeudado || 0)} (desde ${rj.debeDesde}), ya sin débito`);
+    else if (rj) obs.push(`PAGO RECHAZADO ${plata(rj.monto)} el ${fecha(rj.fechaRechazo)}`);
     const de = deuda.get(clave(codigo(room)));
     if (de) obs.push(`Deuda con link enviado: ${plata(de.monto)} (${de.periodo})`);
     if (t['manualDebt'] === true) obs.push(`DEBE${t['debtNote'] ? `: ${t['debtNote']}` : ''}`);

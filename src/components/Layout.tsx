@@ -283,7 +283,7 @@ function MenuItem({
         {alertCount > 0 && (
           <span
             className="ml-auto titila bg-red-600 text-white text-[10px] font-bold rounded-full px-1.5 py-0.5 leading-none"
-            title={`${alertCount} pago(s) rechazado(s) — tocá para ver las bauleras`}
+            title={`${alertCount} baulera(s) con un pago rechazado o con deuda — tocá para verlas`}
           >
             {alertCount}
           </span>

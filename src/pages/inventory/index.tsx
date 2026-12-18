@@ -3,7 +3,7 @@ import { getAllStorageRoomsServices, getStorageRoomByIdServices, updateStorageRo
 import { getAllBranchesServices } from '../../services/branch.services';
 import { getOrdersByCustomerIdServices } from '../../services/order.services';
 import { updateCustomerServices } from '../../services/customer.services';
-import { getCobrosRechazadosServices, type CobroRechazado, type DeudaPendiente, type DeudaPagada, type GapPendiente } from '../../services/pricing.services';
+import { getCobrosRechazadosServices, esDeudaSinDebito, type CobroRechazado, type DeudaPendiente, type DeudaPagada, type GapPendiente } from '../../services/pricing.services';
 import { generarDeuda, anularDeuda, getAdminReservationById, getAdminReservations, liberarBaulera, type AdminReservationFull } from '../../services/reservation.admin.services';
 import TransferenciasBaulera from '@/components/TransferenciasBaulera';
 import DeudaCompleta from '@/components/DeudaCompleta';
@@ -129,6 +129,10 @@ export default function Inventory() {
     for (const r of rechazados) m.set(String(r.baulera).trim().toUpperCase(), r);
     return m;
   }, [rechazados]);
+  // El radar trae dos cosas: rechazos VIVOS (Mercado Pago todavía reintenta) y deudas que ya no
+  // tienen débito (vienen del estudio de morosidad). Se muestran separadas en el cartel.
+  const rechazosVivos = rechazados.filter((r) => !esDeudaSinDebito(r));
+  const deudasSinDebito = rechazados.filter((r) => esDeudaSinDebito(r));
   const rechazoDe = (room: StorageRoom) => rechazoByCode.get(String(room.space || '').trim().toUpperCase());
 
   // DEUDAS con link ENVIADO y aún sin pagar → titilan VIOLETA. Vienen del backend (deudasPendientes),
@@ -188,11 +192,15 @@ export default function Inventory() {
   };
 
   const openDetail = async (room: StorageRoom) => {
-    const rechazo = rechazoDe(room) || null;
+    // Deuda según Morosidad SIN rechazo vivo: no se ofrece el cobro de un solo mes (el bloque de
+    // «pago rechazado»); se avisa cuánto debe y se cobra con «Deuda completa».
+    const radar = rechazoDe(room) || null;
+    const debe = esDeudaSinDebito(radar) ? radar : null;
+    const rechazo = debe ? null : radar;
     const deudaPendiente = recobroDe(room) || null;
     const deudasPagadas = pagadasDe(room);
     const gapPendiente = gapPendDe(room) || null;
-    setDetail({ room, tenant: null, order: null, rechazo, deudaPendiente, deudasPagadas, gapPendiente });
+    setDetail({ room, tenant: null, order: null, rechazo, debe, deudaPendiente, deudasPagadas, gapPendiente });
     setDetailLoading(true);
     try {
       const full: any = await getStorageRoomByIdServices(room.id);
@@ -216,9 +224,9 @@ export default function Inventory() {
           if (hit) resv = await getAdminReservationById(hit.id);
         }
       } catch { /* sin reserva vinculada */ }
-      setDetail({ room: full, tenant, order, rechazo, resv, deudaPendiente: recobroDe(room) || null, deudasPagadas, gapPendiente });
+      setDetail({ room: full, tenant, order, rechazo, debe, resv, deudaPendiente: recobroDe(room) || null, deudasPagadas, gapPendiente });
     } catch {
-      setDetail({ room, tenant: null, order: null, rechazo, error: true, deudaPendiente: recobroDe(room) || null, deudasPagadas, gapPendiente });
+      setDetail({ room, tenant: null, order: null, rechazo, debe, error: true, deudaPendiente: recobroDe(room) || null, deudasPagadas, gapPendiente });
     } finally {
       setDetailLoading(false);
     }
@@ -378,11 +386,18 @@ export default function Inventory() {
         <div className="mb-4 border border-red-300 bg-red-50 rounded-xl px-4 py-3 flex items-start gap-3">
           <span className="titila text-xl leading-none mt-0.5">🚨</span>
           <div className="text-sm text-red-800">
-            <b>{rechazados.length} pago{rechazados.length !== 1 ? 's' : ''} rechazado{rechazados.length !== 1 ? 's' : ''} en Mercado Pago</b>
-            {' — '}las bauleras titilan en el plano (tocá una para ver el detalle). Plazo para regularizar: {plazoDias} días.
-            <span className="block mt-0.5 text-red-700">
-              {rechazados.map(r => `${r.baulera} (${r.cliente}${r.vencido ? ' · VENCIDO' : ` · quedan ${r.diasRestantes}d`})`).join(' · ')}
-            </span>
+            <b>{rechazados.length} baulera{rechazados.length !== 1 ? 's' : ''} con un pago rechazado o con deuda</b>
+            {' — '}titilan en el plano (tocá una para ver el detalle).
+            {rechazosVivos.length > 0 && (
+              <span className="block mt-0.5 text-red-700">
+                <b>Débito rechazado, Mercado Pago reintenta</b> (plazo para regularizar: {plazoDias} días): {rechazosVivos.map(r => `${r.baulera} (${r.cliente}${r.vencido ? ' · VENCIDO' : ` · quedan ${r.diasRestantes}d`})`).join(' · ')}
+              </span>
+            )}
+            {deudasSinDebito.length > 0 && (
+              <span className="block mt-0.5 text-red-700">
+                <b>Deben y Mercado Pago ya no intenta el débito</b> ({deudasSinDebito.filter(r => !recobros.has(String(r.baulera).trim().toUpperCase())).length} sin link enviado): {deudasSinDebito.map(r => `${r.baulera} (${r.mesesAdeudados} ${r.mesesAdeudados === 1 ? 'mes' : 'meses'} · $${Number(r.totalAdeudado || 0).toLocaleString('es-AR')}${recobros.has(String(r.baulera).trim().toUpperCase()) ? ' · link enviado' : ''})`).join(' · ')}
+              </span>
+            )}
           </div>
         </div>
       )}
@@ -445,7 +460,7 @@ export default function Inventory() {
             </div>
             <div className="flex items-center gap-1.5 text-sm text-gray-600">
               <div className="w-3 h-3 rounded-sm bg-red-600 titila" />
-              Rechazado (intento 3-4 · por vencerse)
+              Rechazado (intento 3-4) o debe y ya no hay débito
             </div>
           </>
         )}
@@ -542,7 +557,8 @@ export default function Inventory() {
 // Prioridad: pago único enviado (violeta) → rechazado (rojo desde el intento 3, si no naranja) →
 // proporcional del mes gratis sin cobrar (celeste).
 function estadoCobro(rechazo?: CobroRechazado, recobro?: DeudaPendiente, gapPend?: GapPendiente): EstadoCobro {
-  return recobro ? 'recobro' : rechazo ? ((rechazo.reintentos ?? 0) >= 3 ? 'rojo' : 'naranja') : gapPend ? 'gap' : null;
+  // Deuda según Morosidad sin un rechazo vivo (Mercado Pago ya no intenta): deuda firme → rojo.
+  return recobro ? 'recobro' : rechazo ? ((esDeudaSinDebito(rechazo) || (rechazo.reintentos ?? 0) >= 3) ? 'rojo' : 'naranja') : gapPend ? 'gap' : null;
 }
 
 function StatCard({ label, value, cls }: { label: string; value: number; cls: string }) {
@@ -561,7 +577,8 @@ function UnitCell({ room, rechazo, recobro, gapPend, onClick }: { room: StorageR
   // Si no, rechazado → naranja intento 1-2 / rojo intento 3-4 (SPEC §7: por N° de intento, no por plazo).
   // Si no, GAP del mes gratis sin cobrar → CELESTE (proporcional pendiente de generar/cobrar).
   const intento = rechazo?.reintentos ?? 0;
-  const rojo = intento >= 3;
+  const debe = esDeudaSinDebito(rechazo);
+  const rojo = debe || intento >= 3;
   const estado = estadoCobro(rechazo, recobro, gapPend);
   const cls = estado === 'recobro' ? 'bg-violet-100 border-violet-500 hover:bg-violet-200 titila'
     : estado === 'rojo' ? 'bg-red-200 border-red-600 hover:bg-red-300 titila'
@@ -570,6 +587,8 @@ function UnitCell({ room, rechazo, recobro, gapPend, onClick }: { room: StorageR
     : '';
   const title = estado === 'recobro'
     ? `${room.space} · RECOBRO EN CURSO (link enviado ${diasRecobro <= 0 ? 'hoy' : `hace ${diasRecobro} día${diasRecobro === 1 ? '' : 's'}`}, falta que pague) — tocá para ver`
+    : debe
+      ? `${room.space} · DEBE ${rechazo!.mesesAdeudados} ${rechazo!.mesesAdeudados === 1 ? 'MES' : 'MESES'} ($${Number(rechazo!.totalAdeudado || 0).toLocaleString('es-AR')}) — Mercado Pago ya no intenta el débito — tocá para cobrar con «Deuda completa»`
     : rechazo
       ? `${room.space} · PAGO RECHAZADO (intento ${intento || '?'}${rechazo.vencido ? ', plazo VENCIDO' : rechazo.diasRestantes != null ? `, quedan ${rechazo.diasRestantes} días` : ''}) — tocá para ver`
       : estado === 'gap'
@@ -1032,6 +1051,13 @@ function RoomDetailModal({ detail, loading, onClose, onChanged, onRebilled, busc
                     <button onClick={() => navigator.clipboard?.writeText(resv?.gapInitPoint || '')}
                       className="text-xs font-semibold bg-sky-600 hover:bg-sky-700 text-white px-2 py-1 rounded">Copiar</button>
                   </div>
+                </div>
+              )}
+
+              {detail.debe && (
+                <div className="mb-4 rounded-lg border border-red-400 bg-red-50 px-3 py-2.5">
+                  <p className="text-sm font-bold text-red-800 flex items-center gap-1.5"><span className="titila">🚨</span> Debe {detail.debe.mesesAdeudados} {detail.debe.mesesAdeudados === 1 ? 'mes' : 'meses'}: ${Number(detail.debe.totalAdeudado || 0).toLocaleString('es-AR')}</p>
+                  <p className="text-xs mt-1 text-red-700">Mercado Pago ya no intenta el débito de esta baulera (lo pausó después de los rechazos, o no tiene débito automático). {recobroEnviado ? 'Ya se le envió un link: falta que lo pague.' : 'Cobralo con «Deuda completa», acá abajo: arma un solo link con todos los meses.'}</p>
                 </div>
               )}
 

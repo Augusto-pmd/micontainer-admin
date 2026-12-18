@@ -39,7 +39,15 @@ export interface CobroRechazado {
   mpDetalle: string;
   reintentos: number | null;
   deudaLinkEnviado?: boolean;  // true = ya hay un pago único pendiente para esta baulera (violeta)
+  // DEUDA SEGÚN MOROSIDAD (18/12/2026). origen 'morosidad' = no hay un rechazo vivo en Mercado Pago
+  // (pausó la suscripción o no hay débito), pero la baulera debe: el plano la marca igual.
+  origen?: 'morosidad';
+  mesesAdeudados?: number;     // meses que debe en total
+  totalAdeudado?: number;      // importe total adeudado
+  debeDesde?: string;          // 'YYYY-MM' del primer mes adeudado
+  nivel?: string;              // en_reintento | en_mora | mora_grave | incobrable
 }
+export const esDeudaSinDebito = (r?: CobroRechazado | null): boolean => r?.origen === 'morosidad';
 
 // Deuda con link de pago único ENVIADO y aún sin pagar (titileo VIOLETA). La emite el backend
 // en cobros-rechazados.deudasPendientes; el front la usa para el estado violeta y el link vigente.
